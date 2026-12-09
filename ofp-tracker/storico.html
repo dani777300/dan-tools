@@ -53,6 +53,8 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 tbody tr{cursor:pointer}tbody tr:hover,tbody tr.on{background:#16243a}
 .up{color:var(--amb)}.dn{color:var(--grn)}
+tr.mx td{white-space:normal;padding-top:0;font:13px/1.45 ui-monospace,Consolas,monospace;color:var(--dim)}tr.mx b{font:600 12px Inter;color:var(--ink)}
+tbody tr.f td{border-bottom:0}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--dim)}.stack td.n{text-align:start}}
 </style>
 <section class="list">
@@ -106,7 +108,9 @@ function render(){
   Object.entries(apt).forEach(([k,ll])=>L.circleMarker(ll,{radius:4,color:'#fff',weight:1.5,fillOpacity:1}).addTo(map).bindTooltip(k,{permanent:true,className:'lbl',direction:'right',offset:[5,0]}));
   const rows=data.map((f,i)=>({f,i})).sort((a,b)=>b.f.air-a.f.air);
   $('tb').innerHTML=rows.map(({f,i})=>{const dm=Math.round(((+f.real||0)-(+f.plan||0))/60);
-    return `<tr data-i="${i}" tabindex="0"><td data-l="Data">${esc(f.date)}</td><td data-l="Volo">${esc(f.fn)}</td><td data-l="Tratta">${esc(f.orig)} → ${esc(f.dest)}</td><td data-l="Aereo">${esc(f.ac)}${f.reg?' · '+esc(f.reg):''}</td><td class="n" data-l="Volo reale">${dur(+f.real||0)} <span style="color:var(--dim)">${hz(f.air)}–${hz(f.land)}</span></td><td class="n" data-l="Piano">${dur(+f.plan||0)}</td><td class="n ${dm>0?'up':dm<0?'dn':''}" data-l="Δ">${dm>0?'+':''}${dm} min</td><td class="n" data-l="NM">${esc(f.nm)}</td></tr>`}).join('');
+    const wl=f.metar?`<b>All'atterraggio</b> (emesso ${esc(f.metar_age)} min prima): ${esc(f.metar)}`:f.metar_status==='nd'?`<b>All'atterraggio</b>: non disponibile`:`<b>All'atterraggio</b>: in arrivo, compare entro qualche minuto dal salvataggio`;
+    const wp=f.wx_plan?`<br><b>In pianificazione</b>: ${esc(f.wx_plan)}`:'';
+    return `<tr class="f" data-i="${i}" tabindex="0"><td data-l="Data">${esc(f.date)}</td><td data-l="Volo">${esc(f.fn)}</td><td data-l="Tratta">${esc(f.orig)} → ${esc(f.dest)}</td><td data-l="Aereo">${esc(f.ac)}${f.reg?' · '+esc(f.reg):''}</td><td class="n" data-l="Volo reale">${dur(+f.real||0)} <span style="color:var(--dim)">${hz(f.air)}–${hz(f.land)}</span></td><td class="n" data-l="Piano">${dur(+f.plan||0)}</td><td class="n ${dm>0?'up':dm<0?'dn':''}" data-l="Δ">${dm>0?'+':''}${dm} min</td><td class="n" data-l="NM">${esc(f.nm)}</td></tr><tr class="mx" data-i="${i}"><td colspan="8" data-l="METAR">${wl}${wp}</td></tr>`}).join('');
   $('tb').querySelectorAll('tr').forEach(tr=>{tr.onclick=()=>pick(+tr.dataset.i);tr.onkeydown=e=>{if(e.key==='Enter')pick(+tr.dataset.i)}});
   $('st').textContent=n?'Tocca un volo per evidenziarne la rotta, toccalo di nuovo per tornare alla vista completa.':'Nessun volo ancora. Dal tracker, dopo l\'atterraggio, premi "Salva nello storico".';
   if(n){const b=L.featureGroup(lines).getBounds();if(b.isValid())map.fitBounds(b,{padding:[30,30]})}
