@@ -20,7 +20,7 @@ for f in data:
     land = f["land"] / 1000
     if now - land > 30 * 86400 or now - land < 300:
         continue  # oltre i 30 giorni di archivio, o atterrato da meno di 5 minuti
-    end = datetime.datetime.fromtimestamp(land + 60, datetime.timezone.utc).strftime("%Y%m%d_%H%MZ")
+    end = datetime.datetime.fromtimestamp(land + 60, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     q = urllib.parse.urlencode({"ids": f["dest"], "format": "json", "hours": 3, "date": end})
     req = urllib.request.Request("https://aviationweather.gov/api/data/metar?" + q,
                                  headers={"User-Agent": "dan-tools-ofp-tracker"})
