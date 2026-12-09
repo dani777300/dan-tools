@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OFP Tracker</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&family=Inter:wght@400;600&display=swap">
+<style>
+/* VOICE: cockpit notturno, sobrio. IDEA: un ND/moving map da cabina passeggeri alimentato dall'OFP.
+   PICTURE: mappa scura con rotta e aereo. COLOUR: nero-blu, magenta rotta, verde volato, ciano dati.
+   TYPE: Inter Tight per i numeri, Inter per il resto. LAYOUT: mappa grande + colonna dati; su telefono impilati. */
+:root{color-scheme:dark;--bg:#0a0f16;--panel:#111a24;--line:#223142;--ink:#e6edf3;--dim:#8a9bb0;--mag:#e05bd9;--grn:#3ddc84;--cy:#4fd1e8;--amb:#ffb84d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0c141d;border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px}
+button{background:#18283a;cursor:pointer;font-weight:600}button:hover{border-color:var(--cy)}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px max(3vw,14px);border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{margin:0;font:700 22px/1.1 "Inter Tight",sans-serif;letter-spacing:.2px}
+#sub{color:var(--dim);font-size:14px}
+#badge{margin-left:auto;font:700 13px "Inter Tight";padding:4px 10px;border-radius:99px;background:#1c2b3c;color:var(--cy);white-space:nowrap}
+#badge.pv{background:var(--amb);color:#111}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:calc(100vh - 58px);min-height:520px}
+#map{background:#06090d;height:100%}
+aside{overflow-y:auto;border-left:1px solid var(--line);background:var(--panel);padding:14px}
+@media(max-width:820px){main{grid-template-columns:1fr;height:auto}#map{height:58vh}aside{border-left:0;border-top:1px solid var(--line)}}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.r{background:#0c141d;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.r b{display:block;font:700 26px/1.1 "Inter Tight";color:var(--cy);white-space:nowrap}
+.r span{font-size:13px;color:var(--dim)}
+.r.w{grid-column:span 2}.r.tod b{color:var(--amb)}
+.bar{height:8px;background:#0c141d;border-radius:9px;overflow:hidden;margin:4px 0 14px;border:1px solid var(--line)}
+.bar i{display:block;height:100%;background:var(--grn);width:0}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:10px;margin:0 0 12px}
+legend{color:var(--dim);font-size:13px;padding:0 6px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.row>*{flex:1 1 90px}
+.note{font-size:13px;color:var(--dim);margin:6px 0 0}
+#err{display:none;border-color:var(--amb)}
+#err a{color:var(--cy)}
+.lbl{background:none;border:0;box-shadow:none;color:var(--ink);font:600 11px Inter;text-shadow:0 0 3px #000,0 0 3px #000}
+.leaflet-tooltip.lbl::before{display:none}
+.ac{filter:drop-shadow(0 0 4px #000)}
+</style>
+<header>
+  <h1 id="ttl">OFP Tracker</h1>
+  <div id="sub">Posizione stimata dall'ultimo OFP SimBrief</div>
+  <div id="badge">—</div>
+</header>
+<main>
+  <div id="map"></div>
+  <aside>
+    <div class="big">
+      <div class="r"><span>Ora</span><b id="now">--:--z</b></div>
+      <div class="r"><span>In volo da</span><b id="el">—</b></div>
+      <div class="r"><span>Quota stimata</span><b id="alt">—</b></div>
+      <div class="r"><span>GS piano</span><b id="gs">—</b></div>
+      <div class="r tod"><span>ToD fra</span><b id="tod">—</b></div>
+      <div class="r tod"><span>ToD alle</span><b id="todz">—</b></div>
+      <div class="r"><span>ETA</span><b id="eta">—</b></div>
+      <div class="r"><span>Mancano</span><b id="rem">—</b></div>
+      <div class="r w"><span>Prossimo fix</span><b id="nx">—</b></div>
+      <div class="r w"><span>Ai comandi entro (ToD − 30 min)</span><b id="seat">—</b></div>
+    </div>
+    <div class="bar"><i id="prog"></i></div>
+
+    <fieldset id="err">
+      <legend>OFP non scaricato</legend>
+      <div id="errmsg" class="note"></div>
+      <p class="note">Apri <a id="jl" href="#" target="_blank" rel="noopener">questo link</a>, copia tutto e incollalo qui, oppure carica il file.</p>
+      <textarea id="paste" rows="3" style="width:100%" placeholder="Incolla il JSON dell'OFP"></textarea>
+      <div class="row"><button id="bpaste">Usa testo</button><input type="file" id="file" accept=".json,application/json"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Decollo (UTC)</legend>
+      <div class="row"><input type="date" id="dd"><input type="time" id="tt"></div>
+      <div class="row"><button id="bnow">Decollato adesso</button><button id="bplan">Orario OFP</button></div>
+      <p class="note" id="src"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Correzione</legend>
+      <div class="row"><select id="fx"></select><input type="time" id="fxt" title="Orario reale sul fix (UTC)"></div>
+      <div class="row"><button id="bfx">Sono qui a quest'ora</button></div>
+      <div class="row"><button id="bm5">−5 min</button><button id="bp5">+5 min</button><button id="b0">Azzera</button></div>
+      <p class="note">Scarto attuale: <strong id="off">0 min</strong></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Test</legend>
+      <label class="row" style="gap:8px"><input type="checkbox" id="pv" style="flex:none;min-height:auto;width:20px;height:20px"> Anteprima: scorri il volo a mano</label>
+      <input type="range" id="sl" min="0" max="1" value="0" step="60" style="width:100%;padding:0">
+      <div class="row"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fol" checked style="min-height:auto;width:20px;height:20px;flex:none"> Segui l'aereo</label></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>SimBrief</legend>
+      <div class="row"><input id="pid" inputmode="numeric" placeholder="Pilot ID"><button id="brl">Ricarica OFP</button></div>
+      <p class="note">Posizione calcolata dai tempi pianificati dell'OFP, non dal simulatore.</p>
+    </fieldset>
+  </aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const num=v=>{const n=parseFloat(v);return isNaN(n)?0:n};
+const arr=x=>x==null?[]:Array.isArray(x)?x:[x];
+const R=Math.PI/180;
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const p2=n=>String(n).padStart(2,'0');
+const hz=ms=>{const d=new Date(ms);return p2(d.getUTCHours())+':'+p2(d.getUTCMinutes())+'z'};
+const dur=s=>{s=Math.max(0,Math.round(s/60));return Math.floor(s/60)+'h '+p2(s%60)};
+
+let pid=ls.get('sbt-pid',''), pts=[], T=0, D=0, ofp=null, key='', st=null, todI=-1;
+$('pid').value=pid;
+
+const map=L.map('map',{zoomControl:true,attributionControl:true}).setView([41.8,12.25],4);
+const esri='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_';
+L.tileLayer(esri+'Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'Tiles © Esri'}).addTo(map);
+L.tileLayer(esri+'Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:16}).addTo(map);
+const lyr=L.layerGroup().addTo(map);
+const plan=L.polyline([],{color:'#e05bd9',weight:2.5,opacity:.85,dashArray:'6 5'}).addTo(map);
+const flown=L.polyline([],{color:'#3ddc84',weight:3.5}).addTo(map);
+const acSvg=b=>`<svg class="ac" width="34" height="34" viewBox="-17 -17 34 34" style="transform:rotate(${b}deg)"><path d="M0-15 2.2-4 14 3v3L2 2.5 1.4 10 5 13v2L0 13.6-5 15v-2l3.6-3L-2 2.5-14 6V3L-2.2-4Z" fill="#fff" stroke="#0a0f16" stroke-width="1"/></svg>`;
+const ac=L.marker([0,0],{icon:L.divIcon({className:'',html:acSvg(0),iconSize:[34,34],iconAnchor:[17,17]}),zIndexOffset:1000}).addTo(map);
+
+function sURL(){return 'https://www.simbrief.com/api/xml.fetcher.php?userid='+encodeURIComponent(pid)+'&json=1'}
+
+async function load(){
+  $('badge').textContent='Scarico OFP…';
+  try{
+    const r=await fetch(sURL()+'&_='+Date.now());
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    if(d.fetch&&d.fetch.status&&d.fetch.status!=='Success')throw new Error(d.fetch.status);
+    setOfp(d);
+  }catch(e){fail(e.message||String(e))}
+}
+function fail(m){$('err').style.display='block';$('errmsg').textContent='Errore: '+m;$('jl').href=sURL();$('badge').textContent='Nessun OFP'}
+
+function gc(a,b){const d=Math.sin((b.lat-a.lat)*R/2)**2+Math.cos(a.lat*R)*Math.cos(b.lat*R)*Math.sin((b.lon-a.lon)*R/2)**2;return 2*Math.asin(Math.sqrt(d))}
+function slerp(a,b,f){
+  const d=gc(a,b);if(d<1e-9)return{lat:a.lat,lon:a.lon};
+  const A=Math.sin((1-f)*d)/Math.sin(d),B=Math.sin(f*d)/Math.sin(d);
+  const x=A*Math.cos(a.lat*R)*Math.cos(a.lon*R)+B*Math.cos(b.lat*R)*Math.cos(b.lon*R);
+  const y=A*Math.cos(a.lat*R)*Math.sin(a.lon*R)+B*Math.cos(b.lat*R)*Math.sin(b.lon*R);
+  const z=A*Math.sin(a.lat*R)+B*Math.sin(b.lat*R);
+  let lon=Math.atan2(y,x)/R;while(lon-a.lon>180)lon-=360;while(lon-a.lon<-180)lon+=360;
+  return{lat:Math.atan2(z,Math.hypot(x,y))/R,lon};
+}
+function brg(a,b){const y=Math.sin((b.lon-a.lon)*R)*Math.cos(b.lat*R),x=Math.cos(a.lat*R)*Math.sin(b.lat*R)-Math.sin(a.lat*R)*Math.cos(b.lat*R)*Math.cos((b.lon-a.lon)*R);return(Math.atan2(y,x)/R+360)%360}
+
+function setOfp(d){
+  ofp=d;$('err').style.display='none';
+  const o=d.origin||{},de=d.destination||{};
+  const p=[{id:o.icao_code,lat:num(o.pos_lat),lon:num(o.pos_long),t:0,alt:num(o.elevation),gs:0,dist:0,stage:'CLB'}];
+  let cum=0;
+  for(const f of arr(d.navlog&&d.navlog.fix)){cum+=num(f.distance);p.push({id:String(f.ident||''),lat:num(f.pos_lat),lon:num(f.pos_long),t:num(f.time_total),alt:num(f.altitude_feet),gs:num(f.groundspeed),dist:cum,stage:String(f.stage||'')})}
+  const last=p[p.length-1];
+  if(last.id!==de.icao_code){const q={id:de.icao_code,lat:num(de.pos_lat),lon:num(de.pos_long),alt:num(de.elevation),gs:0,stage:'DSC'};q.dist=cum+gc(last,q)/R*60;q.t=Math.max(num(d.times&&d.times.est_time_enroute)||num(d.times&&d.times.sched_time_enroute),last.t+gc(last,q)/R*60/450*3600);p.push(q)}
+  const tm=d.times||{};
+  const ete=num(tm.est_time_enroute)||num(tm.sched_time_enroute);
+  if(p.length>2&&p.slice(1,-1).every(x=>!x.t)){let t=0;for(let i=1;i<p.length;i++){const g=p[i].gs||450;t+=(p[i].dist-p[i-1].dist)/g*3600;p[i].t=t}}
+  const lt=p[p.length-1].t;if(ete&&lt&&Math.abs(ete-lt)/ete>0.05)p.forEach(x=>x.t*=ete/lt);
+  for(let i=1;i<p.length;i++){if(p[i].t<p[i-1].t)p[i].t=p[i-1].t;while(p[i].lon-p[i-1].lon>180)p[i].lon-=360;while(p[i].lon-p[i-1].lon<-180)p[i].lon+=360}
+  pts=p;T=p[p.length-1].t;D=p[p.length-1].dist;
+  todI=p.findIndex(x=>x.id==='TOD');if(todI<0)todI=p.findIndex(x=>x.stage==='DSC');
+  const g=d.general||{};
+  $('ttl').textContent=(g.icao_airline||'')+(g.flight_number||'')+'  '+o.icao_code+' → '+de.icao_code;
+  $('sub').textContent=(d.aircraft&&d.aircraft.icaocode||'')+' · '+dur(T)+' · '+Math.round(D)+' NM · OFP '+(d.params&&d.params.request_id||'');
+  document.title=o.icao_code+'-'+de.icao_code+' OFP Tracker';
+  key='sbt-'+(d.params&&d.params.request_id||o.icao_code+de.icao_code);
+  const tm2=d.times||{};const off=(num(tm2.est_off)||num(tm2.sched_off)||(num(tm2.est_out)||num(tm2.sched_out))+num(tm2.taxi_out))*1000||Date.now();
+  st=ls.get(key,null);if(!st||st.air<1e12)st={air:off,plan:true,off:0};
+  st.planAir=off;
+  draw();fill();tick();
+}
+
+function draw(){
+  lyr.clearLayers();
+  plan.setLatLngs(pts.map(p=>[p.lat,p.lon]));
+  pts.forEach((p,i)=>{
+    const end=i===0||i===pts.length-1,sp=p.id==='TOC'||p.id==='TOD';
+    const m=L.circleMarker([p.lat,p.lon],{radius:end?6:sp?5:2.5,color:sp?'#ffb84d':end?'#fff':'#e05bd9',weight:1.5,fillOpacity:end||sp?1:.6}).addTo(lyr);
+    m.bindTooltip(p.id+' · '+(p.alt>=18000?'FL'+Math.round(p.alt/100):Math.round(p.alt)+' ft')+' · +'+dur(p.t),{className:end||sp?'lbl':'',permanent:end||sp,direction:'right',offset:[6,0]});
+  });
+  map.fitBounds(plan.getBounds(),{padding:[30,30]});
+  $('sl').max=Math.round(T);
+}
+function fill(){
+  const ad=new Date(st.air);
+  $('dd').value=ad.getUTCFullYear()+'-'+p2(ad.getUTCMonth()+1)+'-'+p2(ad.getUTCDate());
+  $('tt').value=p2(ad.getUTCHours())+':'+p2(ad.getUTCMinutes());
+  $('src').textContent=st.plan?"Orario pianificato dall'OFP: correggilo col decollo reale.":'Decollo reale impostato.';
+  $('fx').innerHTML=pts.map((p,i)=>`<option value="${i}">${p.id.replace(/[<>&"']/g,'')} (+${dur(p.t)})</option>`).join('');
+  $('off').textContent=(st.off>0?'+':'')+Math.round(st.off)+' min';
+}
+function save(){ls.set(key,{air:st.air,plan:st.plan,off:st.off});fill();tick()}
+
+function posAt(t){
+  if(t<=0)return{...pts[0],ph:'pre',b:brg(pts[0],pts[1]||pts[0]),i:0,next:pts[1]};
+  if(t>=T){const l=pts[pts.length-1];return{...l,ph:'arr',b:0,i:pts.length-1,next:null}}
+  let i=0;while(i<pts.length-2&&pts[i+1].t<=t)i++;
+  const a=pts[i],b=pts[i+1],f=b.t>a.t?(t-a.t)/(b.t-a.t):0,ll=slerp(a,b,f);
+  return{lat:ll.lat,lon:ll.lon,alt:a.alt+(b.alt-a.alt)*f,gs:b.gs,dist:a.dist+(b.dist-a.dist)*f,b:brg(a,b),i,next:b,ph:b.stage}
+}
+
+function tick(){
+  if(!pts.length)return;
+  const now=Date.now();$('now').textContent=hz(now);
+  const pv=$('pv').checked;
+  const t=pv?+$('sl').value:(now-st.air)/1000-st.off*60;
+  if(!pv)$('sl').value=Math.max(0,Math.min(T,t));
+  const p=posAt(t),base=st.air+st.off*60000;
+  ac.setLatLng([p.lat,p.lon]);ac.setIcon(L.divIcon({className:'',html:acSvg(p.b),iconSize:[34,34],iconAnchor:[17,17]}));
+  flown.setLatLngs(pts.slice(0,p.i+1).map(q=>[q.lat,q.lon]).concat([[p.lat,p.lon]]));
+  if($('fol').checked&&p.ph!=='pre')map.panTo([p.lat,p.lon],{animate:false});
+  const ph={pre:'A terra',arr:'Arrivato',CLB:'Salita',CRZ:'Crociera',DSC:'Discesa'}[p.ph]||p.ph||'In volo';
+  $('badge').textContent=(pv?'ANTEPRIMA · ':'')+ph;$('badge').className=pv?'pv':'';
+  $('el').textContent=t>0?dur(Math.min(t,T)):'—';
+  $('alt').textContent=p.ph==='pre'||p.ph==='arr'?'—':p.alt>=18000?'FL'+p2(Math.round(p.alt/100)).padStart(3,'0'):Math.round(p.alt/100)*100+' ft';
+  $('gs').textContent=p.gs?Math.round(p.gs)+' kt':'—';
+  if(todI>0){const tt=pts[todI].t,todMs=base+tt*1000;
+    $('tod').textContent=t<tt?dur(tt-Math.max(t,0)):'passato';
+    $('todz').textContent=hz(todMs);$('seat').textContent=hz(todMs-30*60000);}
+  $('eta').textContent=hz(base+T*1000);
+  $('rem').textContent=Math.max(0,Math.round(D-(p.dist||0)))+' NM';
+  $('nx').textContent=p.next?p.next.id+' alle '+hz(base+p.next.t*1000):'—';
+  $('prog').style.width=Math.max(0,Math.min(100,t/T*100))+'%';
+}
+
+$('bnow').onclick=()=>{st.air=Date.now();st.plan=false;st.off=0;save()};
+$('bplan').onclick=()=>{st.air=st.planAir;st.plan=true;st.off=0;save()};
+const setAir=()=>{if(!$('dd').value||!$('tt').value)return;const[y,m,d]=$('dd').value.split('-').map(Number),[h,mi]=$('tt').value.split(':').map(Number);st.air=Date.UTC(y,m-1,d,h,mi);st.plan=false;save()};
+$('dd').onchange=setAir;$('tt').onchange=setAir;
+$('bfx').onclick=()=>{
+  const i=+$('fx').value,v=$('fxt').value;if(!v||!pts[i])return;
+  const[h,mi]=v.split(':').map(Number),pl=st.air+pts[i].t*1000,dd=new Date(pl);
+  let act=Date.UTC(dd.getUTCFullYear(),dd.getUTCMonth(),dd.getUTCDate(),h,mi);
+  if(act-pl>12*3600e3)act-=864e5;if(pl-act>12*3600e3)act+=864e5;
+  st.off=(act-pl)/60000;save();
+};
+$('bm5').onclick=()=>{st.off-=5;save()};$('bp5').onclick=()=>{st.off+=5;save()};$('b0').onclick=()=>{st.off=0;save()};
+$('sl').oninput=()=>{$('pv').checked=true;tick()};$('pv').onchange=tick;
+$('brl').onclick=()=>{pid=$('pid').value.trim()||pid;if(!pid)return;ls.set('sbt-pid',pid);load()};
+$('bpaste').onclick=()=>{try{setOfp(JSON.parse($('paste').value))}catch(e){fail('JSON non valido')}};
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{setOfp(JSON.parse(await f.text()))}catch(x){fail('File non valido')}};
+
+setInterval(tick,3000);
+if(pid)load();else{$('badge').textContent='Pilot ID?';$('sub').textContent='Inserisci il tuo Pilot ID SimBrief nel riquadro SimBrief e premi Ricarica OFP';$('pid').focus()}
+}
+</script>
+</body>
+</html>
