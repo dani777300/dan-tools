@@ -86,6 +86,14 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
     </fieldset>
 
     <fieldset>
+      <legend>Atterraggio (UTC)</legend>
+      <div class="row"><button id="bland">Atterrato adesso</button></div>
+      <div class="row"><input type="time" id="lt"><button id="blandt">Atterrato a quest'ora</button></div>
+      <div class="row"><button id="bland0">Annulla atterraggio</button></div>
+      <p class="note" id="lsum">Non ancora atterrato.</p>
+    </fieldset>
+
+    <fieldset>
       <legend>Correzione</legend>
       <div class="row"><select id="fx"></select><input type="time" id="fxt" title="Orario reale sul fix (UTC)"></div>
       <div class="row"><button id="bfx">Sono qui a quest'ora</button></div>
@@ -203,8 +211,12 @@ function fill(){
   $('src').textContent=st.plan?"Orario pianificato dall'OFP: correggilo col decollo reale.":'Decollo reale impostato.';
   $('fx').innerHTML=pts.map((p,i)=>`<option value="${i}">${p.id.replace(/[<>&"']/g,'')} (+${dur(p.t)})</option>`).join('');
   $('off').textContent=(st.off>0?'+':'')+Math.round(st.off)+' min';
+  if(st.land){const L=new Date(st.land);$('lt').value=p2(L.getUTCHours())+':'+p2(L.getUTCMinutes());
+    const real=(st.land-st.air)/1000,dm=Math.round((real-T)/60),eta=st.planAir+T*1000;
+    $('lsum').textContent='Atterrato '+hz(st.land)+' (ETA OFP '+hz(eta)+'). Volo reale '+dur(real)+' contro '+dur(T)+' pianificate: '+(dm>0?'+':'')+dm+' min.';}
+  else $('lsum').textContent='Non ancora atterrato.';
 }
-function save(){ls.set(key,{air:st.air,plan:st.plan,off:st.off});fill();tick()}
+function save(){ls.set(key,{air:st.air,plan:st.plan,off:st.off,land:st.land||null});fill();tick()}
 
 function posAt(t){
   if(t<=0)return{...pts[0],ph:'pre',b:brg(pts[0],pts[1]||pts[0]),i:0,next:pts[1]};
@@ -218,27 +230,31 @@ function tick(){
   if(!pts.length)return;
   const now=Date.now();$('now').textContent=hz(now);
   const pv=$('pv').checked;
-  const t=pv?+$('sl').value:(now-st.air)/1000-st.off*60;
+  const t=pv?+$('sl').value:st.land?T+1:(now-st.air)/1000-st.off*60;
   if(!pv)$('sl').value=Math.max(0,Math.min(T,t));
   const p=posAt(t),base=st.air+st.off*60000;
   ac.setLatLng([p.lat,p.lon]);ac.setIcon(L.divIcon({className:'',html:acSvg(p.b),iconSize:[34,34],iconAnchor:[17,17]}));
   flown.setLatLngs(pts.slice(0,p.i+1).map(q=>[q.lat,q.lon]).concat([[p.lat,p.lon]]));
   if($('fol').checked&&p.ph!=='pre')map.panTo([p.lat,p.lon],{animate:false});
   const ph={pre:'A terra',arr:'Arrivato',CLB:'Salita',CRZ:'Crociera',DSC:'Discesa'}[p.ph]||p.ph||'In volo';
-  $('badge').textContent=(pv?'ANTEPRIMA · ':'')+ph;$('badge').className=pv?'pv':'';
-  $('el').textContent=t>0?dur(Math.min(t,T)):'—';
+  $('badge').textContent=(pv?'ANTEPRIMA · ':'')+(st.land&&!pv?'Atterrato '+hz(st.land):ph);$('badge').className=pv?'pv':'';
+  $('el').textContent=st.land&&!pv?dur((st.land-st.air)/1000):t>0?dur(Math.min(t,T)):'—';
   $('alt').textContent=p.ph==='pre'||p.ph==='arr'?'—':p.alt>=18000?'FL'+p2(Math.round(p.alt/100)).padStart(3,'0'):Math.round(p.alt/100)*100+' ft';
   $('gs').textContent=p.gs?Math.round(p.gs)+' kt':'—';
   if(todI>0){const tt=pts[todI].t,todMs=base+tt*1000;
     $('tod').textContent=t<tt?dur(tt-Math.max(t,0)):'passato';
     $('todz').textContent=hz(todMs);$('seat').textContent=hz(todMs-30*60000);}
-  $('eta').textContent=hz(base+T*1000);
+  $('eta').textContent=st.land&&!pv?hz(st.land):hz(base+T*1000);
   $('rem').textContent=Math.max(0,Math.round(D-(p.dist||0)))+' NM';
   $('nx').textContent=p.next?p.next.id+' alle '+hz(base+p.next.t*1000):'—';
   $('prog').style.width=Math.max(0,Math.min(100,t/T*100))+'%';
 }
 
-$('bnow').onclick=()=>{st.air=Date.now();st.plan=false;st.off=0;save()};
+$('bnow').onclick=()=>{st.air=Date.now();st.plan=false;st.off=0;st.land=null;save()};
+$('bland').onclick=()=>{st.land=Date.now();save()};
+$('blandt').onclick=()=>{const v=$('lt').value;if(!v)return;const[h,mi]=v.split(':').map(Number),a=new Date(st.air);
+  let l=Date.UTC(a.getUTCFullYear(),a.getUTCMonth(),a.getUTCDate(),h,mi);while(l<st.air)l+=864e5;st.land=l;save()};
+$('bland0').onclick=()=>{st.land=null;save()};
 $('bplan').onclick=()=>{st.air=st.planAir;st.plan=true;st.off=0;save()};
 const setAir=()=>{if(!$('dd').value||!$('tt').value)return;const[y,m,d]=$('dd').value.split('-').map(Number),[h,mi]=$('tt').value.split(':').map(Number);st.air=Date.UTC(y,m-1,d,h,mi);st.plan=false;save()};
 $('dd').onchange=setAir;$('tt').onchange=setAir;
