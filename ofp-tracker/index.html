@@ -275,6 +275,7 @@ function record(){
   return{id:String(ofp.params&&ofp.params.request_id||st.air),date:d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate()),
     fn:curFn(),orig:String(o.icao_code||''),dest:String(de.icao_code||''),ac:String(a.icaocode||''),reg:String(a.reg||''),
     air:st.air,land:st.land,plan:Math.round(T),real:Math.round((st.land-st.air)/1000),nm:Math.round(D),
+    wx_plan:String(ofp.weather&&ofp.weather.dest_metar||'').trim(),
     route:pts.map(q=>[+q.lat.toFixed(3),+q.lon.toFixed(3)])};
 }
 $('bsave').onclick=async()=>{
