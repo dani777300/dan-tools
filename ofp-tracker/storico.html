@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storico voli</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&family=Inter:wght@400;600&display=swap">
+<style>
+/* VOICE: logbook notturno, stesso linguaggio del tracker. IDEA: il libretto di volo con la mappa di tutte le rotte.
+   PICTURE: mappa scura con tutte le tratte, quella scelta in evidenza. COLOUR: nero-blu, magenta rotte, ciano dati, ambra delta.
+   TYPE: Inter Tight per i numeri, Inter per il testo. LAYOUT: totali in alto, mappa grande, tabella sotto. */
+:root{color-scheme:dark;--bg:#0a0f16;--panel:#111a24;--line:#223142;--ink:#e6edf3;--dim:#8a9bb0;--mag:#e05bd9;--grn:#3ddc84;--cy:#4fd1e8;--amb:#ffb84d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+a{color:var(--cy)}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px max(3vw,14px);border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{margin:0;font:700 22px/1.1 "Inter Tight",sans-serif}
+header a{margin-left:auto;font-weight:600;text-decoration:none;padding:8px 4px}
+.tot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:12px max(3vw,14px)}
+.r{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.r b{display:block;font:700 28px/1.1 "Inter Tight";color:var(--cy);white-space:nowrap}
+.r span{font-size:13px;color:var(--dim)}
+@media(max-width:600px){.tot{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#map{height:min(60vh,560px);min-height:320px;background:#06090d;border-block:1px solid var(--line)}
+.lbl{background:none;border:0;box-shadow:none;color:var(--ink);font:600 11px Inter;text-shadow:0 0 3px #000,0 0 3px #000}
+.leaflet-tooltip.lbl::before{display:none}
+</style>
+<header>
+  <h1>Storico voli</h1>
+  <a href="./">← Tracker</a>
+</header>
+<div class="tot">
+  <div class="r"><span>Voli</span><b id="tn">—</b></div>
+  <div class="r"><span>Ore di volo</span><b id="th">—</b></div>
+  <div class="r"><span>Miglia</span><b id="tm">—</b></div>
+  <div class="r"><span>Aeroporti</span><b id="ta">—</b></div>
+</div>
+<div id="map"></div>
+
+<style>
+.list{padding:14px max(3vw,14px) 40px}
+.list p{color:var(--dim);margin:0 0 10px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;color:var(--dim);font-weight:600;font-size:13px;border-bottom:1px solid var(--line);padding:8px}
+td{padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}tbody tr:hover,tbody tr.on{background:#16243a}
+.up{color:var(--amb)}.dn{color:var(--grn)}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--dim)}.stack td.n{text-align:start}}
+</style>
+<section class="list">
+  <p id="st">Carico lo storico…</p>
+  <table class="stack">
+    <thead><tr><th>Data</th><th>Volo</th><th>Tratta</th><th>Aereo</th><th class="n">Volo reale</th><th class="n">Piano</th><th class="n">Δ</th><th class="n">NM</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const p2=n=>String(n).padStart(2,'0');
+const dur=s=>{s=Math.max(0,Math.round(s/60));return Math.floor(s/60)+'h '+p2(s%60)};
+const hz=ms=>{const d=new Date(ms);return p2(d.getUTCHours())+':'+p2(d.getUTCMinutes())+'z'};
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const GH=(()=>{const m=location.hostname.match(/^([^.]+)\.github\.io$/i),seg=location.pathname.split('/').filter(Boolean);return{o:m?m[1]:'dani777300',r:m&&seg[0]?seg[0]:'dan-tools',p:'ofp-tracker/flights.json'}})();
+const dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+
+const map=L.map('map').setView([30,40],2);
+const esri='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_';
+L.tileLayer(esri+'Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'Tiles © Esri'}).addTo(map);
+L.tileLayer(esri+'Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:16}).addTo(map);
+let lines=[],sel=-1,data=[];
+
+async function getData(){
+  try{const r=await fetch('https://api.github.com/repos/'+GH.o+'/'+GH.r+'/contents/'+GH.p+'?_='+Date.now(),{cache:'no-store'});
+    if(r.ok){const j=await r.json();return JSON.parse(dec(j.content))}
+    if(r.status===404)return[];}catch(e){}
+  const r=await fetch('flights.json?_='+Date.now(),{cache:'no-store'});
+  if(r.status===404)return[];if(!r.ok)throw new Error('HTTP '+r.status);return r.json();
+}
+
+function style(i){return sel<0?{color:'#e05bd9',weight:2.5,opacity:.8}:i===sel?{color:'#3ddc84',weight:4,opacity:1}:{color:'#e05bd9',weight:1.5,opacity:.3}}
+function pick(i){
+  sel=sel===i?-1:i;
+  lines.forEach((l,k)=>{l.setStyle(style(k));if(k===sel)l.bringToFront()});
+  document.querySelectorAll('#tb tr').forEach(tr=>tr.classList.toggle('on',+tr.dataset.i===sel));
+  const b=sel<0?L.featureGroup(lines).getBounds():lines[sel].getBounds();
+  if(b.isValid())map.fitBounds(b,{padding:[30,30]});
+  if(sel>=0)$('map').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function render(){
+  const n=data.length,hrs=data.reduce((a,f)=>a+(+f.real||0),0),nm=data.reduce((a,f)=>a+(+f.nm||0),0);
+  const apt={};data.forEach(f=>{const r=f.route||[];if(r.length){apt[f.orig]=r[0];apt[f.dest]=r[r.length-1]}});
+  $('tn').textContent=n;$('th').textContent=dur(hrs);$('tm').textContent=nm.toLocaleString('it-IT');$('ta').textContent=Object.keys(apt).length;
+  lines=data.map((f,i)=>L.polyline(f.route||[],style(i)).addTo(map).on('click',()=>pick(i)).bindTooltip(String(f.orig)+' → '+String(f.dest)+' · '+String(f.date)));
+  Object.entries(apt).forEach(([k,ll])=>L.circleMarker(ll,{radius:4,color:'#fff',weight:1.5,fillOpacity:1}).addTo(map).bindTooltip(k,{permanent:true,className:'lbl',direction:'right',offset:[5,0]}));
+  const rows=data.map((f,i)=>({f,i})).sort((a,b)=>b.f.air-a.f.air);
+  $('tb').innerHTML=rows.map(({f,i})=>{const dm=Math.round(((+f.real||0)-(+f.plan||0))/60);
+    return `<tr data-i="${i}" tabindex="0"><td data-l="Data">${esc(f.date)}</td><td data-l="Volo">${esc(f.fn)}</td><td data-l="Tratta">${esc(f.orig)} → ${esc(f.dest)}</td><td data-l="Aereo">${esc(f.ac)}${f.reg?' · '+esc(f.reg):''}</td><td class="n" data-l="Volo reale">${dur(+f.real||0)} <span style="color:var(--dim)">${hz(f.air)}–${hz(f.land)}</span></td><td class="n" data-l="Piano">${dur(+f.plan||0)}</td><td class="n ${dm>0?'up':dm<0?'dn':''}" data-l="Δ">${dm>0?'+':''}${dm} min</td><td class="n" data-l="NM">${esc(f.nm)}</td></tr>`}).join('');
+  $('tb').querySelectorAll('tr').forEach(tr=>{tr.onclick=()=>pick(+tr.dataset.i);tr.onkeydown=e=>{if(e.key==='Enter')pick(+tr.dataset.i)}});
+  $('st').textContent=n?'Tocca un volo per evidenziarne la rotta, toccalo di nuovo per tornare alla vista completa.':'Nessun volo ancora. Dal tracker, dopo l\'atterraggio, premi "Salva nello storico".';
+  if(n){const b=L.featureGroup(lines).getBounds();if(b.isValid())map.fitBounds(b,{padding:[30,30]})}
+}
+
+getData().then(d=>{data=Array.isArray(d)?d:[];render()}).catch(e=>{$('st').textContent='Errore nel caricare lo storico: '+e.message});
+}
+</script>
+</body>
+</html>

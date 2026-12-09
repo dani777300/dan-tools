@@ -26,6 +26,7 @@ header h1{margin:0;font:700 22px/1.1 "Inter Tight",sans-serif;letter-spacing:.2p
 #sub{color:var(--dim);font-size:14px}
 #badge{margin-left:auto;font:700 13px "Inter Tight";padding:4px 10px;border-radius:99px;background:#1c2b3c;color:var(--cy);white-space:nowrap}
 #badge.pv{background:var(--amb);color:#111}
+#hl{margin-left:auto;color:var(--cy);font-weight:600;text-decoration:none;padding:8px 4px}#hl+#badge{margin-left:0}
 main{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:calc(100vh - 58px);min-height:520px}
 #map{background:#06090d;height:100%}
 aside{overflow-y:auto;border-left:1px solid var(--line);background:var(--panel);padding:14px}
@@ -51,6 +52,7 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
 <header>
   <h1 id="ttl">OFP Tracker</h1>
   <div id="sub">Posizione stimata dall'ultimo OFP SimBrief</div>
+  <a id="hl" href="storico.html">Storico voli</a>
   <div id="badge">—</div>
 </header>
 <main>
@@ -91,6 +93,8 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
       <div class="row"><input type="time" id="lt"><button id="blandt">Atterrato a quest'ora</button></div>
       <div class="row"><button id="bland0">Annulla atterraggio</button></div>
       <p class="note" id="lsum">Non ancora atterrato.</p>
+      <div class="row"><button id="bsave">Salva nello storico</button></div>
+      <p class="note" id="ssum"></p>
     </fieldset>
 
     <fieldset>
@@ -106,6 +110,12 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
       <label class="row" style="gap:8px"><input type="checkbox" id="pv" style="flex:none;min-height:auto;width:20px;height:20px"> Anteprima: scorri il volo a mano</label>
       <input type="range" id="sl" min="0" max="1" value="0" step="60" style="width:100%;padding:0">
       <div class="row"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fol" checked style="min-height:auto;width:20px;height:20px;flex:none"> Segui l'aereo</label></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Storico (GitHub)</legend>
+      <div class="row"><input id="tok" type="password" autocomplete="off" placeholder="Token GitHub"><button id="btok">Salva token</button></div>
+      <p class="note" id="toknote">Serve solo per salvare i voli da questo dispositivo. <a href="storico.html" style="color:var(--cy)">Apri lo storico</a></p>
     </fieldset>
 
     <fieldset>
@@ -250,6 +260,42 @@ function tick(){
   $('prog').style.width=Math.max(0,Math.min(100,t/T*100))+'%';
 }
 
+const GH=(()=>{const m=location.hostname.match(/^([^.]+)\.github\.io$/i),seg=location.pathname.split('/').filter(Boolean);return{o:m?m[1]:'dani777300',r:m&&seg[0]?seg[0]:'dan-tools',p:'ofp-tracker/flights.json'}})();
+const enc=s=>{let b='';new TextEncoder().encode(s).forEach(x=>b+=String.fromCharCode(x));return btoa(b)};
+const dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const smsg=m=>$('ssum').textContent=m;
+const tokNote=()=>{$('toknote').firstChild.textContent=ls.get('sbt-gh','')?'Token salvato su questo dispositivo. ':'Serve solo per salvare i voli da questo dispositivo. '};
+tokNote();
+$('btok').onclick=()=>{const v=$('tok').value.trim();ls.set('sbt-gh',v);$('tok').value='';tokNote()};
+function record(){
+  const o=ofp.origin||{},de=ofp.destination||{},g=ofp.general||{},a=ofp.aircraft||{},d=new Date(st.air);
+  return{id:String(ofp.params&&ofp.params.request_id||st.air),date:d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate()),
+    fn:(g.icao_airline||'')+(g.flight_number||''),orig:String(o.icao_code||''),dest:String(de.icao_code||''),ac:String(a.icaocode||''),reg:String(a.reg||''),
+    air:st.air,land:st.land,plan:Math.round(T),real:Math.round((st.land-st.air)/1000),nm:Math.round(D),
+    route:pts.map(q=>[+q.lat.toFixed(3),+q.lon.toFixed(3)])};
+}
+$('bsave').onclick=async()=>{
+  const tok=ls.get('sbt-gh','');
+  if(!ofp){smsg('Nessun OFP caricato.');return}
+  if(!st.land){smsg("Segna prima l'atterraggio.");return}
+  if(!tok){smsg('Manca il token GitHub: inseriscilo nel riquadro Storico.');return}
+  smsg('Salvo…');$('bsave').disabled=true;
+  const url='https://api.github.com/repos/'+GH.o+'/'+GH.r+'/contents/'+GH.p,h={Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'};
+  try{
+    let list=[],sha;
+    const g=await fetch(url+'?_='+Date.now(),{headers:h,cache:'no-store'});
+    if(g.ok){const j=await g.json();sha=j.sha;list=JSON.parse(dec(j.content)||'[]')}
+    else if(g.status!==404)throw new Error('lettura HTTP '+g.status+(g.status===401?' (token non valido o scaduto)':''));
+    const rec=record();
+    list=list.filter(x=>x.id!==rec.id);list.push(rec);list.sort((a,b)=>a.air-b.air);
+    const body={message:'Storico: '+rec.orig+'-'+rec.dest+' '+rec.date,content:enc('[\n'+list.map(x=>JSON.stringify(x)).join(',\n')+'\n]\n')};
+    if(sha)body.sha=sha;
+    const r=await fetch(url,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},h),body:JSON.stringify(body)});
+    if(!r.ok)throw new Error('scrittura HTTP '+r.status+(r.status===401?' (token non valido o scaduto)':r.status===403||r.status===404?' (il token non ha il permesso di scrittura sul repo)':''));
+    smsg('Salvato nello storico: '+rec.orig+' → '+rec.dest+' del '+rec.date+' ('+list.length+' voli in totale).');
+  }catch(e){smsg('Errore: '+e.message)}
+  $('bsave').disabled=false;
+};
 $('bnow').onclick=()=>{st.air=Date.now();st.plan=false;st.off=0;st.land=null;save()};
 $('bland').onclick=()=>{st.land=Date.now();save()};
 $('blandt').onclick=()=>{const v=$('lt').value;if(!v)return;const[h,mi]=v.split(':').map(Number),a=new Date(st.air);
