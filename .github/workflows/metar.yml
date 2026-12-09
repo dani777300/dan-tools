@@ -1,0 +1,33 @@
+name: METAR all'atterraggio
+
+on:
+  push:
+    paths: ["ofp-tracker/flights.json"]
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: metar
+  cancel-in-progress: false
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sleep 300 # aspetta che il METAR sia pubblicato
+        if: github.event_name == 'push'
+      - run: python3 .github/scripts/fill_metar.py
+      - name: Commit
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "Storico: METAR all'atterraggio"
+            git pull --rebase
+            git push
+          fi
