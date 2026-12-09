@@ -99,6 +99,7 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
 
     <fieldset>
       <legend>Correzione</legend>
+      <div class="row"><input id="fn" autocapitalize="characters" placeholder="Volo (es. CPA75)"><button id="bfn">Correggi volo</button></div>
       <div class="row"><select id="fx"></select><input type="time" id="fxt" title="Orario reale sul fix (UTC)"></div>
       <div class="row"><button id="bfx">Sono qui a quest'ora</button></div>
       <div class="row"><button id="bm5">−5 min</button><button id="bp5">+5 min</button><button id="b0">Azzera</button></div>
@@ -192,15 +193,13 @@ function setOfp(d){
   for(let i=1;i<p.length;i++){if(p[i].t<p[i-1].t)p[i].t=p[i-1].t;while(p[i].lon-p[i-1].lon>180)p[i].lon-=360;while(p[i].lon-p[i-1].lon<-180)p[i].lon+=360}
   pts=p;T=p[p.length-1].t;D=p[p.length-1].dist;
   todI=p.findIndex(x=>x.id==='TOD');if(todI<0)todI=p.findIndex(x=>x.stage==='DSC');
-  const g=d.general||{};
-  $('ttl').textContent=(g.icao_airline||'')+(g.flight_number||'')+'  '+o.icao_code+' → '+de.icao_code;
   $('sub').textContent=(d.aircraft&&d.aircraft.icaocode||'')+' · '+dur(T)+' · '+Math.round(D)+' NM · OFP '+(d.params&&d.params.request_id||'');
   document.title=o.icao_code+'-'+de.icao_code+' OFP Tracker';
   key='sbt-'+(d.params&&d.params.request_id||o.icao_code+de.icao_code);
   const tm2=d.times||{};const off=(num(tm2.est_off)||num(tm2.sched_off)||(num(tm2.est_out)||num(tm2.sched_out))+num(tm2.taxi_out))*1000||Date.now();
   st=ls.get(key,null);if(!st||st.air<1e12)st={air:off,plan:true,off:0};
   st.planAir=off;
-  draw();fill();tick();
+  setTtl();draw();fill();tick();
 }
 
 function draw(){
@@ -214,7 +213,11 @@ function draw(){
   map.fitBounds(plan.getBounds(),{padding:[30,30]});
   $('sl').max=Math.round(T);
 }
+const ofpFn=()=>{const g=ofp&&ofp.general||{};return (g.icao_airline||'')+(g.flight_number||'')};
+const curFn=()=>st&&st.fn||ofpFn();
+function setTtl(){if(!ofp)return;$('ttl').textContent=curFn()+'  '+(ofp.origin||{}).icao_code+' → '+(ofp.destination||{}).icao_code}
 function fill(){
+  $('fn').value=st.fn||'';$('fn').placeholder='Volo (OFP: '+(ofpFn()||'—')+')';setTtl();
   const ad=new Date(st.air);
   $('dd').value=ad.getUTCFullYear()+'-'+p2(ad.getUTCMonth()+1)+'-'+p2(ad.getUTCDate());
   $('tt').value=p2(ad.getUTCHours())+':'+p2(ad.getUTCMinutes());
@@ -226,7 +229,7 @@ function fill(){
     $('lsum').textContent='Atterrato '+hz(st.land)+' (ETA OFP '+hz(eta)+'). Volo reale '+dur(real)+' contro '+dur(T)+' pianificate: '+(dm>0?'+':'')+dm+' min.';}
   else $('lsum').textContent='Non ancora atterrato.';
 }
-function save(){ls.set(key,{air:st.air,plan:st.plan,off:st.off,land:st.land||null});fill();tick()}
+function save(){ls.set(key,{air:st.air,plan:st.plan,off:st.off,land:st.land||null,fn:st.fn||null});fill();tick()}
 
 function posAt(t){
   if(t<=0)return{...pts[0],ph:'pre',b:brg(pts[0],pts[1]||pts[0]),i:0,next:pts[1]};
@@ -270,7 +273,7 @@ $('btok').onclick=()=>{const v=$('tok').value.trim();ls.set('sbt-gh',v);$('tok')
 function record(){
   const o=ofp.origin||{},de=ofp.destination||{},g=ofp.general||{},a=ofp.aircraft||{},d=new Date(st.air);
   return{id:String(ofp.params&&ofp.params.request_id||st.air),date:d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate()),
-    fn:(g.icao_airline||'')+(g.flight_number||''),orig:String(o.icao_code||''),dest:String(de.icao_code||''),ac:String(a.icaocode||''),reg:String(a.reg||''),
+    fn:curFn(),orig:String(o.icao_code||''),dest:String(de.icao_code||''),ac:String(a.icaocode||''),reg:String(a.reg||''),
     air:st.air,land:st.land,plan:Math.round(T),real:Math.round((st.land-st.air)/1000),nm:Math.round(D),
     route:pts.map(q=>[+q.lat.toFixed(3),+q.lon.toFixed(3)])};
 }
@@ -311,6 +314,8 @@ $('bfx').onclick=()=>{
   if(act-pl>12*3600e3)act-=864e5;if(pl-act>12*3600e3)act+=864e5;
   st.off=(act-pl)/60000;save();
 };
+$('bfn').onclick=()=>{if(!st)return;st.fn=$('fn').value.trim().toUpperCase().replace(/\s+/g,'')||null;save()};
+$('fn').onkeydown=e=>{if(e.key==='Enter')$('bfn').click()};
 $('bm5').onclick=()=>{st.off-=5;save()};$('bp5').onclick=()=>{st.off+=5;save()};$('b0').onclick=()=>{st.off=0;save()};
 $('sl').oninput=()=>{$('pv').checked=true;tick()};$('pv').onchange=tick;
 $('brl').onclick=()=>{pid=$('pid').value.trim()||pid;if(!pid)return;ls.set('sbt-pid',pid);load()};
