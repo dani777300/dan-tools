@@ -90,7 +90,9 @@ async function getData(){
   if(r.status===404)return[];if(!r.ok)throw new Error('HTTP '+r.status);return r.json();
 }
 
-function style(i){return sel<0?{color:'#e05bd9',weight:2.5,opacity:.8}:i===sel?{color:'#3ddc84',weight:4,opacity:1}:{color:'#e05bd9',weight:1.5,opacity:.3}}
+const isC=f=>f&&f.status==='crash';
+function style(i){const c=isC(data[i]),col=c?'#ffb84d':'#e05bd9',da=c?'6 6':null;
+  return sel<0?{color:col,weight:2.5,opacity:.8,dashArray:da}:i===sel?{color:c?'#ffb84d':'#3ddc84',weight:4,opacity:1,dashArray:da}:{color:col,weight:1.5,opacity:.3,dashArray:da}}
 function pick(i){
   sel=sel===i?-1:i;
   lines.forEach((l,k)=>{l.setStyle(style(k));if(k===sel)l.bringToFront()});
@@ -101,19 +103,24 @@ function pick(i){
 }
 
 function render(){
-  const n=data.length,hrs=data.reduce((a,f)=>a+(+f.real||0),0),nm=data.reduce((a,f)=>a+(+f.nm||0),0);
-  const apt={};data.forEach(f=>{const r=f.route||[];if(r.length){apt[f.orig]=r[0];apt[f.dest]=r[r.length-1]}});
+  const done=data.filter(f=>!isC(f)),nc=data.length-done.length;
+  const n=done.length,hrs=done.reduce((a,f)=>a+(+f.real||0),0),nm=done.reduce((a,f)=>a+(+f.nm||0),0);
+  const apt={};done.forEach(f=>{const r=f.route||[];if(r.length){apt[f.orig]=r[0];apt[f.dest]=r[r.length-1]}});
+  data.forEach(f=>{const r=f.route||[];if(isC(f)&&r.length&&!apt[f.orig])apt[f.orig]=r[0]});
   $('tn').textContent=n;$('th').textContent=dur(hrs);$('tm').textContent=nm.toLocaleString('it-IT');$('ta').textContent=Object.keys(apt).length;
-  lines=data.map((f,i)=>L.polyline(f.route||[],style(i)).addTo(map).on('click',()=>pick(i)).bindTooltip(String(f.orig)+' → '+String(f.dest)+' · '+String(f.date)));
+  lines=data.map((f,i)=>L.polyline(f.route||[],style(i)).addTo(map).on('click',()=>pick(i)).bindTooltip(String(f.orig)+' → '+String(f.dest)+' · '+String(f.date)+(isC(f)?' · interrotto':'')));
+  data.forEach(f=>{const r=f.route||[];if(isC(f)&&r.length)L.circleMarker(r[r.length-1],{radius:5,color:'#ffb84d',weight:2,fillColor:'#0a0f16',fillOpacity:1}).addTo(map).bindTooltip('Interrotto '+hz(f.crash)+' · '+String(f.orig)+' → '+String(f.dest))});
   Object.entries(apt).forEach(([k,ll])=>L.circleMarker(ll,{radius:4,color:'#fff',weight:1.5,fillOpacity:1}).addTo(map).bindTooltip(k,{permanent:true,className:'lbl',direction:'right',offset:[5,0]}));
   const rows=data.map((f,i)=>({f,i})).sort((a,b)=>b.f.air-a.f.air);
-  $('tb').innerHTML=rows.map(({f,i})=>{const dm=Math.round(((+f.real||0)-(+f.plan||0))/60);
+  $('tb').innerHTML=rows.map(({f,i})=>{if(isC(f)){const wp=f.wx_plan?`<br><b>In pianificazione</b>: ${esc(f.wx_plan)}`:'';
+    return `<tr class="f" data-i="${i}" tabindex="0"><td data-l="Data">${esc(f.date)}</td><td data-l="Volo">${esc(f.fn)}</td><td data-l="Tratta">${esc(f.orig)} → ${esc(f.dest)}</td><td data-l="Aereo">${esc(f.ac)}${f.reg?' · '+esc(f.reg):''}</td><td class="n up" data-l="Volo reale">Interrotto dopo ${dur(+f.real||0)} <span style="color:var(--dim)">${hz(f.air)}–${hz(f.crash)}</span></td><td class="n" data-l="Piano">${dur(+f.plan||0)}</td><td class="n" data-l="Δ">—</td><td class="n" data-l="NM">${esc(f.nm)} / ${esc(f.nm_plan)}</td></tr><tr class="mx" data-i="${i}"><td colspan="8" data-l="Note"><b>Volo interrotto</b>: crash del simulatore alle ${hz(f.crash)}, non contato nei totali.${wp}</td></tr>`}
+    const dm=Math.round(((+f.real||0)-(+f.plan||0))/60);
     const wl=f.metar?`<b>All'atterraggio</b> (emesso ${esc(f.metar_age)} min prima): ${esc(f.metar)}`:f.metar_status==='nd'?`<b>All'atterraggio</b>: non disponibile`:`<b>All'atterraggio</b>: in arrivo, compare entro qualche minuto dal salvataggio`;
     const wp=f.wx_plan?`<br><b>In pianificazione</b>: ${esc(f.wx_plan)}`:'';
     return `<tr class="f" data-i="${i}" tabindex="0"><td data-l="Data">${esc(f.date)}</td><td data-l="Volo">${esc(f.fn)}</td><td data-l="Tratta">${esc(f.orig)} → ${esc(f.dest)}</td><td data-l="Aereo">${esc(f.ac)}${f.reg?' · '+esc(f.reg):''}</td><td class="n" data-l="Volo reale">${dur(+f.real||0)} <span style="color:var(--dim)">${hz(f.air)}–${hz(f.land)}</span></td><td class="n" data-l="Piano">${dur(+f.plan||0)}</td><td class="n ${dm>0?'up':dm<0?'dn':''}" data-l="Δ">${dm>0?'+':''}${dm} min</td><td class="n" data-l="NM">${esc(f.nm)}</td></tr><tr class="mx" data-i="${i}"><td colspan="8" data-l="METAR">${wl}${wp}</td></tr>`}).join('');
   $('tb').querySelectorAll('tr').forEach(tr=>{tr.onclick=()=>pick(+tr.dataset.i);tr.onkeydown=e=>{if(e.key==='Enter')pick(+tr.dataset.i)}});
-  $('st').textContent=n?'Tocca un volo per evidenziarne la rotta, toccalo di nuovo per tornare alla vista completa.':'Nessun volo ancora. Dal tracker, dopo l\'atterraggio, premi "Salva nello storico".';
-  if(n){const b=L.featureGroup(lines).getBounds();if(b.isValid())map.fitBounds(b,{padding:[30,30]})}
+  $('st').textContent=data.length?(nc?'Voli interrotti (in ambra): '+nc+', esclusi dai totali. ':'')+'Tocca un volo per evidenziarne la rotta, toccalo di nuovo per tornare alla vista completa.':'Nessun volo ancora. Dal tracker, dopo l\'atterraggio, premi "Salva nello storico".';
+  if(data.length){const b=L.featureGroup(lines).getBounds();if(b.isValid())map.fitBounds(b,{padding:[30,30]})}
 }
 
 getData().then(d=>{data=Array.isArray(d)?d:[];render()}).catch(e=>{$('st').textContent='Errore nel caricare lo storico: '+e.message});

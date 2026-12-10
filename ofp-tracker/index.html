@@ -48,6 +48,8 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
 .lbl{background:none;border:0;box-shadow:none;color:var(--ink);font:600 11px Inter;text-shadow:0 0 3px #000,0 0 3px #000}
 .leaflet-tooltip.lbl::before{display:none}
 .ac{filter:drop-shadow(0 0 4px #000)}
+#crashbox{border-color:#5a4422}#bcrash{color:var(--amb);border-color:#7a5a2a}#bcrash.arm{background:var(--amb);color:#111}
+#badge.cr{background:var(--amb);color:#111}
 </style>
 <header>
   <h1 id="ttl">OFP Tracker</h1>
@@ -95,6 +97,12 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
       <p class="note" id="lsum">Non ancora atterrato.</p>
       <div class="row"><button id="bsave">Salva nello storico</button></div>
       <p class="note" id="ssum"></p>
+    </fieldset>
+
+    <fieldset id="crashbox">
+      <legend>Volo interrotto</legend>
+      <div class="row"><input type="time" id="ct" title="Ora del crash (UTC). Vuoto = adesso"><button id="bcrash">Interrompi e salva</button></div>
+      <p class="note">Crash del sim: salva nello storico il tratto volato fino all'ora indicata (vuota = adesso). Premi due volte per confermare.</p>
     </fieldset>
 
     <fieldset>
@@ -224,12 +232,13 @@ function fill(){
   $('src').textContent=st.plan?"Orario pianificato dall'OFP: correggilo col decollo reale.":'Decollo reale impostato.';
   $('fx').innerHTML=pts.map((p,i)=>`<option value="${i}">${p.id.replace(/[<>&"']/g,'')} (+${dur(p.t)})</option>`).join('');
   $('off').textContent=(st.off>0?'+':'')+Math.round(st.off)+' min';
-  if(st.land){const L=new Date(st.land);$('lt').value=p2(L.getUTCHours())+':'+p2(L.getUTCMinutes());
+  if(st.crash)$('lsum').textContent='Volo interrotto alle '+hz(st.crash)+' dopo '+dur((st.crash-st.air)/1000)+' di volo.';
+  else if(st.land){const L=new Date(st.land);$('lt').value=p2(L.getUTCHours())+':'+p2(L.getUTCMinutes());
     const real=(st.land-st.air)/1000,dm=Math.round((real-T)/60),eta=st.planAir+T*1000;
     $('lsum').textContent='Atterrato '+hz(st.land)+' (ETA OFP '+hz(eta)+'). Volo reale '+dur(real)+' contro '+dur(T)+' pianificate: '+(dm>0?'+':'')+dm+' min.';}
   else $('lsum').textContent='Non ancora atterrato.';
 }
-function save(){ls.set(key,{air:st.air,plan:st.plan,off:st.off,land:st.land||null,fn:st.fn||null});fill();tick()}
+function save(){ls.set(key,{air:st.air,plan:st.plan,off:st.off,land:st.land||null,crash:st.crash||null,fn:st.fn||null});fill();tick()}
 
 function posAt(t){
   if(t<=0)return{...pts[0],ph:'pre',b:brg(pts[0],pts[1]||pts[0]),i:0,next:pts[1]};
@@ -243,15 +252,15 @@ function tick(){
   if(!pts.length)return;
   const now=Date.now();$('now').textContent=hz(now);
   const pv=$('pv').checked;
-  const t=pv?+$('sl').value:st.land?T+1:(now-st.air)/1000-st.off*60;
+  const t=pv?+$('sl').value:st.land?T+1:st.crash?Math.min(T,(st.crash-st.air)/1000-st.off*60):(now-st.air)/1000-st.off*60;
   if(!pv)$('sl').value=Math.max(0,Math.min(T,t));
   const p=posAt(t),base=st.air+st.off*60000;
   ac.setLatLng([p.lat,p.lon]);ac.setIcon(L.divIcon({className:'',html:acSvg(p.b),iconSize:[34,34],iconAnchor:[17,17]}));
   flown.setLatLngs(pts.slice(0,p.i+1).map(q=>[q.lat,q.lon]).concat([[p.lat,p.lon]]));
   if($('fol').checked&&p.ph!=='pre')map.panTo([p.lat,p.lon],{animate:false});
   const ph={pre:'A terra',arr:'Arrivato',CLB:'Salita',CRZ:'Crociera',DSC:'Discesa'}[p.ph]||p.ph||'In volo';
-  $('badge').textContent=(pv?'ANTEPRIMA · ':'')+(st.land&&!pv?'Atterrato '+hz(st.land):ph);$('badge').className=pv?'pv':'';
-  $('el').textContent=st.land&&!pv?dur((st.land-st.air)/1000):t>0?dur(Math.min(t,T)):'—';
+  $('badge').textContent=(pv?'ANTEPRIMA · ':'')+(st.land&&!pv?'Atterrato '+hz(st.land):st.crash&&!pv?'Interrotto '+hz(st.crash):ph);$('badge').className=pv?'pv':st.crash?'cr':'';
+  $('el').textContent=st.land&&!pv?dur((st.land-st.air)/1000):st.crash&&!pv?dur((st.crash-st.air)/1000):t>0?dur(Math.min(t,T)):'—';
   $('alt').textContent=p.ph==='pre'||p.ph==='arr'?'—':p.alt>=18000?'FL'+p2(Math.round(p.alt/100)).padStart(3,'0'):Math.round(p.alt/100)*100+' ft';
   $('gs').textContent=p.gs?Math.round(p.gs)+' kt':'—';
   if(todI>0){const tt=pts[todI].t,todMs=base+tt*1000;
@@ -278,33 +287,51 @@ function record(){
     wx_plan:String(ofp.weather&&ofp.weather.dest_metar||'').trim(),
     route:pts.map(q=>[+q.lat.toFixed(3),+q.lon.toFixed(3)])};
 }
-$('bsave').onclick=async()=>{
-  const tok=ls.get('sbt-gh','');
+$('bsave').onclick=()=>{
   if(!ofp){smsg('Nessun OFP caricato.');return}
+  if(st.crash){smsg('Volo interrotto: è già nello storico. Per rifarlo come completato premi prima "Annulla atterraggio".');return}
   if(!st.land){smsg("Segna prima l'atterraggio.");return}
-  if(!tok){smsg('Manca il token GitHub: inseriscilo nel riquadro Storico.');return}
-  smsg('Salvo…');$('bsave').disabled=true;
+  store(record(),$('bsave'));
+};
+$('bcrash').onclick=async()=>{
+  const b=$('bcrash');
+  if(!ofp){smsg('Nessun OFP caricato.');return}
+  if(st.land){smsg('Il volo risulta atterrato: premi prima "Annulla atterraggio".');return}
+  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Conferma: interrompi';clearTimeout(b._t);b._t=setTimeout(()=>{b.classList.remove('arm');b.textContent='Interrompi e salva'},6000);return}
+  clearTimeout(b._t);b.classList.remove('arm');b.textContent='Interrompi e salva';
+  let c=Date.now();const v=$('ct').value;
+  if(v){const[h,mi]=v.split(':').map(Number),a=new Date(st.air);c=Date.UTC(a.getUTCFullYear(),a.getUTCMonth(),a.getUTCDate(),h,mi);while(c<st.air)c+=864e5}
+  if(c>Date.now()+60e3){smsg("L'ora del crash è nel futuro.");return}
+  const t=Math.max(0,Math.min(T,(c-st.air)/1000-st.off*60)),p=posAt(t);
+  const rec=record();
+  rec.status='crash';rec.crash=c;rec.land=null;rec.real=Math.round((c-st.air)/1000);rec.nm=Math.round(p.dist||0);rec.nm_plan=Math.round(D);
+  rec.route=pts.slice(0,p.i+1).map(q=>[+q.lat.toFixed(3),+q.lon.toFixed(3)]).concat([[+p.lat.toFixed(3),+p.lon.toFixed(3)]]);
+  if(await store(rec,b)){st.crash=c;st.land=null;save()}
+};
+async function store(rec,btn){
+  const tok=ls.get('sbt-gh','');
+  if(!tok){smsg('Manca il token GitHub: inseriscilo nel riquadro Storico.');return false}
+  smsg('Salvo…');btn.disabled=true;let ok=false;
   const url='https://api.github.com/repos/'+GH.o+'/'+GH.r+'/contents/'+GH.p,h={Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'};
   try{
     let list=[],sha;
     const g=await fetch(url+'?_='+Date.now(),{headers:h,cache:'no-store'});
     if(g.ok){const j=await g.json();sha=j.sha;list=JSON.parse(dec(j.content)||'[]')}
     else if(g.status!==404)throw new Error('lettura HTTP '+g.status+(g.status===401?' (token non valido o scaduto)':''));
-    const rec=record();
     list=list.filter(x=>x.id!==rec.id);list.push(rec);list.sort((a,b)=>a.air-b.air);
-    const body={message:'Storico: '+rec.orig+'-'+rec.dest+' '+rec.date,content:enc('[\n'+list.map(x=>JSON.stringify(x)).join(',\n')+'\n]\n')};
+    const body={message:'Storico: '+rec.orig+'-'+rec.dest+' '+rec.date+(rec.status==='crash'?' (interrotto)':''),content:enc('[\n'+list.map(x=>JSON.stringify(x)).join(',\n')+'\n]\n')};
     if(sha)body.sha=sha;
     const r=await fetch(url,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},h),body:JSON.stringify(body)});
     if(!r.ok)throw new Error('scrittura HTTP '+r.status+(r.status===401?' (token non valido o scaduto)':r.status===403||r.status===404?' (il token non ha il permesso di scrittura sul repo)':''));
-    smsg('Salvato nello storico: '+rec.orig+' → '+rec.dest+' del '+rec.date+' ('+list.length+' voli in totale).');
+    smsg((rec.status==='crash'?'Volo interrotto salvato nello storico: ':'Salvato nello storico: ')+rec.orig+' → '+rec.dest+' del '+rec.date+' ('+list.length+' voli in totale).');ok=true;
   }catch(e){smsg('Errore: '+e.message)}
-  $('bsave').disabled=false;
-};
-$('bnow').onclick=()=>{st.air=Date.now();st.plan=false;st.off=0;st.land=null;save()};
-$('bland').onclick=()=>{st.land=Date.now();save()};
-$('blandt').onclick=()=>{const v=$('lt').value;if(!v)return;const[h,mi]=v.split(':').map(Number),a=new Date(st.air);
+  btn.disabled=false;return ok;
+}
+$('bnow').onclick=()=>{st.air=Date.now();st.plan=false;st.off=0;st.land=null;st.crash=null;save()};
+$('bland').onclick=()=>{if(st.crash){smsg('Volo interrotto: premi prima "Annulla atterraggio".');return}st.land=Date.now();save()};
+$('blandt').onclick=()=>{const v=$('lt').value;if(!v)return;if(st.crash){smsg('Volo interrotto: premi prima "Annulla atterraggio".');return}const[h,mi]=v.split(':').map(Number),a=new Date(st.air);
   let l=Date.UTC(a.getUTCFullYear(),a.getUTCMonth(),a.getUTCDate(),h,mi);while(l<st.air)l+=864e5;st.land=l;save()};
-$('bland0').onclick=()=>{st.land=null;save()};
+$('bland0').onclick=()=>{st.land=null;st.crash=null;save()};
 $('bplan').onclick=()=>{st.air=st.planAir;st.plan=true;st.off=0;save()};
 const setAir=()=>{if(!$('dd').value||!$('tt').value)return;const[y,m,d]=$('dd').value.split('-').map(Number),[h,mi]=$('tt').value.split(':').map(Number);st.air=Date.UTC(y,m-1,d,h,mi);st.plan=false;save()};
 $('dd').onchange=setAir;$('tt').onchange=setAir;
