@@ -43,6 +43,7 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
 .row>*{flex:1 1 90px}
 .note{font-size:13px;color:var(--dim);margin:6px 0 0}
+#src.pl,#ssum.warn{color:var(--amb)}#bsave.arm{background:var(--amb);color:#111}
 #err{display:none;border-color:var(--amb)}
 #err a{color:var(--cy)}
 .lbl{background:none;border:0;box-shadow:none;color:var(--ink);font:600 11px Inter;text-shadow:0 0 3px #000,0 0 3px #000}
@@ -229,7 +230,8 @@ function fill(){
   const ad=new Date(st.air);
   $('dd').value=ad.getUTCFullYear()+'-'+p2(ad.getUTCMonth()+1)+'-'+p2(ad.getUTCDate());
   $('tt').value=p2(ad.getUTCHours())+':'+p2(ad.getUTCMinutes());
-  $('src').textContent=st.plan?"Orario pianificato dall'OFP: correggilo col decollo reale.":'Decollo reale impostato.';
+  $('src').textContent=st.plan?"Orario pianificato dall'OFP, non quello reale: su questo dispositivo il decollo non è stato impostato.":'Decollo reale impostato.';
+  $('src').classList.toggle('pl',!!st.plan);
   $('fx').innerHTML=pts.map((p,i)=>`<option value="${i}">${p.id.replace(/[<>&"']/g,'')} (+${dur(p.t)})</option>`).join('');
   $('off').textContent=(st.off>0?'+':'')+Math.round(st.off)+' min';
   if(st.crash)$('lsum').textContent='Volo interrotto alle '+hz(st.crash)+' dopo '+dur((st.crash-st.air)/1000)+' di volo.';
@@ -275,7 +277,7 @@ function tick(){
 const GH=(()=>{const m=location.hostname.match(/^([^.]+)\.github\.io$/i),seg=location.pathname.split('/').filter(Boolean);return{o:m?m[1]:'dani777300',r:m&&seg[0]?seg[0]:'dan-tools',p:'ofp-tracker/flights.json'}})();
 const enc=s=>{let b='';new TextEncoder().encode(s).forEach(x=>b+=String.fromCharCode(x));return btoa(b)};
 const dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
-const smsg=m=>$('ssum').textContent=m;
+const smsg=(m,w)=>{$('ssum').textContent=m;$('ssum').classList.toggle('warn',!!w)};
 const tokNote=()=>{$('toknote').firstChild.textContent=ls.get('sbt-gh','')?'Token salvato su questo dispositivo. ':'Serve solo per salvare i voli da questo dispositivo. '};
 tokNote();
 $('btok').onclick=()=>{const v=$('tok').value.trim();ls.set('sbt-gh',v);$('tok').value='';tokNote()};
@@ -287,17 +289,25 @@ function record(){
     wx_plan:String(ofp.weather&&ofp.weather.dest_metar||'').trim(),
     route:pts.map(q=>[+q.lat.toFixed(3),+q.lon.toFixed(3)])};
 }
+function planOk(b){
+  if(!st.plan||b.classList.contains('arm')){clearTimeout(b._w);if(b._o){b.textContent=b._o;b._o=null}b.classList.remove('arm');return true}
+  b._o=b.textContent;b.classList.add('arm');b.textContent='Salva comunque';
+  smsg("Attenzione: il decollo è ancora quello pianificato dall'OFP ("+hz(st.air)+"), non quello reale. Correggilo in \"Decollo (UTC)\", oppure premi \"Salva comunque\" entro 8 secondi.",true);
+  clearTimeout(b._w);b._w=setTimeout(()=>{b.classList.remove('arm');if(b._o){b.textContent=b._o;b._o=null}smsg('')},8000);
+  return false;
+}
 $('bsave').onclick=()=>{
   if(!ofp){smsg('Nessun OFP caricato.');return}
   if(st.crash){smsg('Volo interrotto: è già nello storico. Per rifarlo come completato premi prima "Annulla atterraggio".');return}
   if(!st.land){smsg("Segna prima l'atterraggio.");return}
+  if(!planOk($('bsave')))return;
   store(record(),$('bsave'));
 };
 $('bcrash').onclick=async()=>{
   const b=$('bcrash');
   if(!ofp){smsg('Nessun OFP caricato.');return}
   if(st.land){smsg('Il volo risulta atterrato: premi prima "Annulla atterraggio".');return}
-  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Conferma: interrompi';clearTimeout(b._t);b._t=setTimeout(()=>{b.classList.remove('arm');b.textContent='Interrompi e salva'},6000);return}
+  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Conferma: interrompi';if(st.plan)smsg("Attenzione: il decollo è ancora quello pianificato dall'OFP ("+hz(st.air)+"), non quello reale. Se non è giusto, correggilo prima di confermare.",true);clearTimeout(b._t);b._t=setTimeout(()=>{b.classList.remove('arm');b.textContent='Interrompi e salva'},6000);return}
   clearTimeout(b._t);b.classList.remove('arm');b.textContent='Interrompi e salva';
   let c=Date.now();const v=$('ct').value;
   if(v){const[h,mi]=v.split(':').map(Number),a=new Date(st.air);c=Date.UTC(a.getUTCFullYear(),a.getUTCMonth(),a.getUTCDate(),h,mi);while(c<st.air)c+=864e5}
