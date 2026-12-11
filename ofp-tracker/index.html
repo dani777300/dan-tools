@@ -158,7 +158,6 @@ const esri='https://server.arcgisonline.com/ArcGIS/rest/services/';
 const et=s=>L.tileLayer(esri+s+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'Tiles © Esri'});
 const bases={
   'Scura':L.layerGroup([et('Canvas/World_Dark_Gray_Base'),et('Canvas/World_Dark_Gray_Reference')]),
-  'Chiara':L.layerGroup([et('Canvas/World_Light_Gray_Base'),et('Canvas/World_Light_Gray_Reference')]),
   'Satellite':L.layerGroup([et('World_Imagery'),et('Reference/World_Boundaries_and_Places')]),
   'Topografica':et('World_Topo_Map')
 };
