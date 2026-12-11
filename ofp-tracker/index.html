@@ -88,6 +88,7 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
       <div class="row"><input type="date" id="dd"><input type="time" id="tt"></div>
       <div class="row"><button id="bnow">Decollato adesso</button><button id="bplan">Orario OFP</button></div>
       <p class="note" id="src"></p>
+      <p class="note" id="sync"></p>
     </fieldset>
 
     <fieldset>
@@ -209,6 +210,7 @@ function setOfp(d){
   st=ls.get(key,null);if(!st||st.air<1e12)st={air:off,plan:true,off:0};
   st.planAir=off;
   setTtl();draw();fill();tick();
+  livePoll();
 }
 
 function draw(){
@@ -230,7 +232,7 @@ function fill(){
   const ad=new Date(st.air);
   $('dd').value=ad.getUTCFullYear()+'-'+p2(ad.getUTCMonth()+1)+'-'+p2(ad.getUTCDate());
   $('tt').value=p2(ad.getUTCHours())+':'+p2(ad.getUTCMinutes());
-  $('src').textContent=st.plan?"Orario pianificato dall'OFP, non quello reale: su questo dispositivo il decollo non è stato impostato.":'Decollo reale impostato.';
+  $('src').textContent=st.plan?"Orario pianificato dall'OFP, non quello reale: il decollo reale non è ancora stato impostato.":'Decollo reale impostato.';
   $('src').classList.toggle('pl',!!st.plan);
   $('fx').innerHTML=pts.map((p,i)=>`<option value="${i}">${p.id.replace(/[<>&"']/g,'')} (+${dur(p.t)})</option>`).join('');
   $('off').textContent=(st.off>0?'+':'')+Math.round(st.off)+' min';
@@ -240,7 +242,8 @@ function fill(){
     $('lsum').textContent='Atterrato '+hz(st.land)+' (ETA OFP '+hz(eta)+'). Volo reale '+dur(real)+' contro '+dur(T)+' pianificate: '+(dm>0?'+':'')+dm+' min.';}
   else $('lsum').textContent='Non ancora atterrato.';
 }
-function save(){ls.set(key,{air:st.air,plan:st.plan,off:st.off,land:st.land||null,crash:st.crash||null,fn:st.fn||null});fill();tick()}
+function saveLocal(){ls.set(key,{air:st.air,plan:st.plan,off:st.off,land:st.land||null,crash:st.crash||null,fn:st.fn||null,updated:st.updated||0})}
+function save(){st.updated=Date.now();saveLocal();fill();tick();schedulePush()}
 
 function posAt(t){
   if(t<=0)return{...pts[0],ph:'pre',b:brg(pts[0],pts[1]||pts[0]),i:0,next:pts[1]};
@@ -360,6 +363,48 @@ $('brl').onclick=()=>{pid=$('pid').value.trim()||pid;if(!pid)return;ls.set('sbt-
 $('bpaste').onclick=()=>{try{setOfp(JSON.parse($('paste').value))}catch(e){fail('JSON non valido')}};
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{setOfp(JSON.parse(await f.text()))}catch(x){fail('File non valido')}};
 
+const LIVE='ofp-tracker/live.json',SK=['air','plan','off','land','crash','fn'];
+const api=p=>'https://api.github.com/repos/'+GH.o+'/'+GH.r+'/contents/'+p;
+const ofpId=()=>String(ofp&&ofp.params&&ofp.params.request_id||'');
+const syncNote=m=>$('sync').textContent=m;
+async function liveGet(){
+  const tok=ls.get('sbt-gh','');
+  try{
+    if(tok){const r=await fetch(api(LIVE)+'?_='+Date.now(),{headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'},cache:'no-store'});
+      if(r.status===404)return{d:null};if(r.ok){const j=await r.json();return{d:JSON.parse(dec(j.content)),sha:j.sha}}}
+    const r=await fetch('live.json?_='+Date.now(),{cache:'no-store'});if(r.ok)return{d:await r.json()};
+  }catch(e){}
+  return null;
+}
+function adopt(d){
+  if(!d||!st||!ofp||String(d.id)!==ofpId()||!(d.updated>(st.updated||0)))return false;
+  SK.forEach(k=>{const v=d[k];st[k]=v==null?(k==='off'?0:k==='plan'?false:null):v});st.updated=d.updated;
+  saveLocal();fill();tick();syncNote('Aggiornato da un altro dispositivo ('+hz(d.updated)+').');return true;
+}
+async function livePoll(){if(!ofp)return;const g=await liveGet();if(g)adopt(g.d)}
+let pushT=null,pushing=false;
+function schedulePush(){clearTimeout(pushT);pushT=setTimeout(livePush,1200)}
+async function livePush(){
+  const tok=ls.get('sbt-gh','');
+  if(!ofp)return;if(!tok){syncNote('Non sincronizzato: manca il token GitHub su questo dispositivo.');return}
+  if(pushing){schedulePush();return}pushing=true;syncNote('Sincronizzo…');
+  const body={id:ofpId(),updated:st.updated};SK.forEach(k=>body[k]=st[k]==null?null:st[k]);
+  const h={Authorization:'Bearer '+tok,Accept:'application/vnd.github+json','Content-Type':'application/json'};
+  try{
+    for(let i=0;i<3;i++){
+      const g=await liveGet();
+      if(g&&g.d&&String(g.d.id)===body.id&&g.d.updated>body.updated){adopt(g.d);break}
+      const pl={message:'Volo in corso: '+((ofp.origin||{}).icao_code||'')+'-'+((ofp.destination||{}).icao_code||''),content:enc(JSON.stringify(body)+'\n')};
+      if(g&&g.sha)pl.sha=g.sha;
+      const r=await fetch(api(LIVE),{method:'PUT',headers:h,body:JSON.stringify(pl)});
+      if(r.ok){syncNote('Sincronizzato con gli altri dispositivi ('+hz(Date.now())+').');break}
+      if(r.status!==409&&r.status!==422||i===2){syncNote('Sincronizzazione non riuscita (HTTP '+r.status+').');break}
+    }
+  }catch(e){syncNote('Sincronizzazione non riuscita: '+e.message)}
+  pushing=false;
+}
+setInterval(livePoll,90000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')livePoll()});
 setInterval(tick,3000);
 if(pid)load();else{$('badge').textContent='Pilot ID?';$('sub').textContent='Inserisci il tuo Pilot ID SimBrief nel riquadro SimBrief e premi Ricarica OFP';$('pid').focus()}
 }
