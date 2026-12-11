@@ -103,8 +103,8 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
 
     <fieldset id="crashbox">
       <legend>Volo interrotto</legend>
-      <div class="row"><input id="ct" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" title="Ora del crash (UTC). Vuoto = adesso"><button id="bcrash">Interrompi e salva</button></div>
-      <p class="note">Crash del sim: salva nello storico il tratto volato fino all'ora indicata (vuota = adesso). Premi due volte per confermare.</p>
+      <div class="row"><button id="bcrash">Interrompi volo</button></div>
+      <p class="note">Ferma il tracker (es. crash del sim). Non salva niente nello storico. Premi due volte per confermare; "Annulla atterraggio" per riprendere.</p>
     </fieldset>
 
     <fieldset>
@@ -334,25 +334,19 @@ function planOk(b){
 }
 $('bsave').onclick=()=>{
   if(!ofp){smsg('Nessun OFP caricato.');return}
-  if(st.crash){smsg('Volo interrotto: è già nello storico. Per rifarlo come completato premi prima "Annulla atterraggio".');return}
+  if(st.crash){smsg('Volo interrotto: non si salva nello storico. Per riprenderlo premi "Annulla atterraggio".');return}
   if(!st.land){smsg("Segna prima l'atterraggio.");return}
   if(!planOk($('bsave')))return;
   store(record(),$('bsave'));
 };
-$('bcrash').onclick=async()=>{
+$('bcrash').onclick=()=>{
   const b=$('bcrash');
   if(!ofp){smsg('Nessun OFP caricato.');return}
   if(st.land){smsg('Il volo risulta atterrato: premi prima "Annulla atterraggio".');return}
-  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Conferma: interrompi';if(st.plan)smsg("Attenzione: il decollo è ancora quello pianificato dall'OFP ("+hz(st.air)+"), non quello reale. Se non è giusto, correggilo prima di confermare.",true);clearTimeout(b._t);b._t=setTimeout(()=>{b.classList.remove('arm');b.textContent='Interrompi e salva'},6000);return}
-  clearTimeout(b._t);b.classList.remove('arm');b.textContent='Interrompi e salva';
-  let c=Date.now();const v=tv('ct');
-  if(v){const[h,mi]=v.split(':').map(Number),a=new Date(st.air);c=Date.UTC(a.getUTCFullYear(),a.getUTCMonth(),a.getUTCDate(),h,mi);while(c<st.air)c+=864e5}
-  if(c>Date.now()+60e3){smsg("L'ora del crash è nel futuro.");return}
-  const t=Math.max(0,Math.min(T,(c-st.air)/1000-st.off*60)),p=posAt(t);
-  const rec=record();
-  rec.status='crash';rec.crash=c;rec.land=null;rec.real=Math.round((c-st.air)/1000);rec.nm=Math.round(p.dist||0);rec.nm_plan=Math.round(D);
-  rec.route=pts.slice(0,p.i+1).map(q=>[+q.lat.toFixed(3),+q.lon.toFixed(3)]).concat([[+p.lat.toFixed(3),+p.lon.toFixed(3)]]);
-  if(await store(rec,b)){st.crash=c;st.land=null;save()}
+  if(st.crash){smsg('Il volo è già interrotto.');return}
+  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Conferma: interrompi';clearTimeout(b._t);b._t=setTimeout(()=>{b.classList.remove('arm');b.textContent='Interrompi volo'},6000);return}
+  clearTimeout(b._t);b.classList.remove('arm');b.textContent='Interrompi volo';
+  st.crash=Date.now();st.land=null;save();smsg('Volo interrotto alle '+hz(st.crash)+'. Non salvato nello storico.');
 };
 async function store(rec,btn){
   const tok=ls.get('sbt-gh','');
