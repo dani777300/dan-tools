@@ -154,9 +154,42 @@ let pid=ls.get('sbt-pid',''), pts=[], T=0, D=0, ofp=null, key='', st=null, todI=
 $('pid').value=pid;
 
 const map=L.map('map',{zoomControl:true,attributionControl:true}).setView([41.8,12.25],4);
-const esri='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_';
-L.tileLayer(esri+'Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'Tiles © Esri'}).addTo(map);
-L.tileLayer(esri+'Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:16}).addTo(map);
+const esri='https://server.arcgisonline.com/ArcGIS/rest/services/';
+const et=s=>L.tileLayer(esri+s+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'Tiles © Esri'});
+const bases={
+  'Scura':L.layerGroup([et('Canvas/World_Dark_Gray_Base'),et('Canvas/World_Dark_Gray_Reference')]),
+  'Chiara':L.layerGroup([et('Canvas/World_Light_Gray_Base'),et('Canvas/World_Light_Gray_Reference')]),
+  'Satellite':L.layerGroup([et('World_Imagery'),et('Reference/World_Boundaries_and_Places')]),
+  'Topografica':et('World_Topo_Map')
+};
+const radar=L.tileLayer('data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==',{opacity:.75,maxNativeZoom:7,maxZoom:16,zIndex:5,attribution:'<a href="https://www.rainviewer.com" target="_blank" rel="noopener">Weather data by RainViewer</a>'});
+let radarT=0;
+async function radarRefresh(){
+  try{const r=await fetch('https://api.rainviewer.com/public/weather-maps.json',{cache:'no-store'});const j=await r.json();
+    const f=(j.radar&&j.radar.past||[]).slice(-1)[0];
+    if(f&&f.time!==radarT){radarT=f.time;radar.setUrl(j.host+f.path+'/256/{z}/{x}/{y}/2/1_1.png')}}catch(e){}
+}
+function nightPoly(ms){
+  const d=ms/864e5+2440587.5-2451545,g=(357.529+0.98560028*d)*R,q=280.459+0.98564736*d;
+  const ls_=(q+1.915*Math.sin(g)+0.020*Math.sin(2*g))*R,e=(23.439-0.00000036*d)*R;
+  const ra=Math.atan2(Math.cos(e)*Math.sin(ls_),Math.cos(ls_))/R,dec=Math.asin(Math.sin(e)*Math.sin(ls_));
+  const sl=ra-((18.697374558+24.06570982441908*d)%24)*15,out=[];
+  for(let lon=-360;lon<=540;lon+=2)out.push([Math.atan(-Math.cos((lon-sl)*R)/Math.tan(dec))/R,lon]);
+  const pole=dec>0?-90:90;out.push([pole,540],[pole,-360]);return out;
+}
+const night=L.polygon(nightPoly(Date.now()),{stroke:false,fillColor:'#000',fillOpacity:.4,interactive:false});
+const overlays={'Radar meteo':radar,'Giorno / notte':night};
+const mpref=(()=>{let p;try{p=JSON.parse(localStorage.getItem('sbt-map'))}catch(e){}return p&&typeof p==='object'?p:{b:'Scura',o:[]}})();
+(bases[mpref.b]||bases['Scura']).addTo(map);
+(mpref.o||[]).forEach(n=>overlays[n]&&overlays[n].addTo(map));
+L.control.layers(bases,overlays,{position:'topright'}).addTo(map);
+const mSave=()=>{try{localStorage.setItem('sbt-map',JSON.stringify(mpref))}catch(e){}};
+map.on('baselayerchange',e=>{mpref.b=e.name;mSave()});
+map.on('overlayadd overlayremove',e=>{mpref.o=Object.keys(overlays).filter(n=>map.hasLayer(overlays[n]));mSave();
+  if(e.type==='overlayadd'&&e.layer===radar)radarRefresh();
+  if(e.type==='overlayadd'&&e.layer===night){night.setLatLngs(nightPoly(Date.now()));night.bringToBack()}});
+if(map.hasLayer(radar))radarRefresh();
+setInterval(()=>{if(map.hasLayer(radar))radarRefresh();if(map.hasLayer(night))night.setLatLngs(nightPoly(Date.now()))},300000);
 const lyr=L.layerGroup().addTo(map);
 const plan=L.polyline([],{color:'#e05bd9',weight:2.5,opacity:.85,dashArray:'6 5'}).addTo(map);
 const flown=L.polyline([],{color:'#3ddc84',weight:3.5}).addTo(map);
