@@ -85,7 +85,7 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
 
     <fieldset>
       <legend>Decollo (UTC)</legend>
-      <div class="row"><input type="date" id="dd"><input type="time" id="tt"></div>
+      <div class="row"><input type="date" id="dd"><input id="tt" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"></div>
       <div class="row"><button id="bnow">Decollato adesso</button><button id="bplan">Orario OFP</button></div>
       <p class="note" id="src"></p>
       <p class="note" id="sync"></p>
@@ -94,7 +94,7 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
     <fieldset>
       <legend>Atterraggio (UTC)</legend>
       <div class="row"><button id="bland">Atterrato adesso</button></div>
-      <div class="row"><input type="time" id="lt"><button id="blandt">Atterrato a quest'ora</button></div>
+      <div class="row"><input id="lt" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"><button id="blandt">Atterrato a quest'ora</button></div>
       <div class="row"><button id="bland0">Annulla atterraggio</button></div>
       <p class="note" id="lsum">Non ancora atterrato.</p>
       <div class="row"><button id="bsave">Salva nello storico</button></div>
@@ -103,14 +103,14 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
 
     <fieldset id="crashbox">
       <legend>Volo interrotto</legend>
-      <div class="row"><input type="time" id="ct" title="Ora del crash (UTC). Vuoto = adesso"><button id="bcrash">Interrompi e salva</button></div>
+      <div class="row"><input id="ct" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" title="Ora del crash (UTC). Vuoto = adesso"><button id="bcrash">Interrompi e salva</button></div>
       <p class="note">Crash del sim: salva nello storico il tratto volato fino all'ora indicata (vuota = adesso). Premi due volte per confermare.</p>
     </fieldset>
 
     <fieldset>
       <legend>Correzione</legend>
       <div class="row"><input id="fn" autocapitalize="characters" placeholder="Volo (es. CPA75)"><button id="bfn">Correggi volo</button></div>
-      <div class="row"><select id="fx"></select><input type="time" id="fxt" title="Orario reale sul fix (UTC)"></div>
+      <div class="row"><select id="fx"></select><input id="fxt" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" title="Orario reale sul fix (UTC)"></div>
       <div class="row"><button id="bfx">Sono qui a quest'ora</button></div>
       <div class="row"><button id="bm5">−5 min</button><button id="bp5">+5 min</button><button id="b0">Azzera</button></div>
       <p class="note">Scarto attuale: <strong id="off">0 min</strong></p>
@@ -147,6 +147,7 @@ const R=Math.PI/180;
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const p2=n=>String(n).padStart(2,'0');
 const hz=ms=>{const d=new Date(ms);return p2(d.getUTCHours())+':'+p2(d.getUTCMinutes())+'z'};
+const tv=id=>{const m=$(id).value.trim().replace(/[.,h ]/g,':').match(/^(\d{1,2}):?(\d{2})$/);return m&&+m[1]<24&&+m[2]<60?p2(+m[1])+':'+m[2]:''};
 const dur=s=>{s=Math.max(0,Math.round(s/60));return Math.floor(s/60)+'h '+p2(s%60)};
 
 let pid=ls.get('sbt-pid',''), pts=[], T=0, D=0, ofp=null, key='', st=null, todI=-1;
@@ -312,7 +313,7 @@ $('bcrash').onclick=async()=>{
   if(st.land){smsg('Il volo risulta atterrato: premi prima "Annulla atterraggio".');return}
   if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Conferma: interrompi';if(st.plan)smsg("Attenzione: il decollo è ancora quello pianificato dall'OFP ("+hz(st.air)+"), non quello reale. Se non è giusto, correggilo prima di confermare.",true);clearTimeout(b._t);b._t=setTimeout(()=>{b.classList.remove('arm');b.textContent='Interrompi e salva'},6000);return}
   clearTimeout(b._t);b.classList.remove('arm');b.textContent='Interrompi e salva';
-  let c=Date.now();const v=$('ct').value;
+  let c=Date.now();const v=tv('ct');
   if(v){const[h,mi]=v.split(':').map(Number),a=new Date(st.air);c=Date.UTC(a.getUTCFullYear(),a.getUTCMonth(),a.getUTCDate(),h,mi);while(c<st.air)c+=864e5}
   if(c>Date.now()+60e3){smsg("L'ora del crash è nel futuro.");return}
   const t=Math.max(0,Math.min(T,(c-st.air)/1000-st.off*60)),p=posAt(t);
@@ -342,14 +343,14 @@ async function store(rec,btn){
 }
 $('bnow').onclick=()=>{st.air=Date.now();st.plan=false;st.off=0;st.land=null;st.crash=null;save()};
 $('bland').onclick=()=>{if(st.crash){smsg('Volo interrotto: premi prima "Annulla atterraggio".');return}st.land=Date.now();save()};
-$('blandt').onclick=()=>{const v=$('lt').value;if(!v)return;if(st.crash){smsg('Volo interrotto: premi prima "Annulla atterraggio".');return}const[h,mi]=v.split(':').map(Number),a=new Date(st.air);
+$('blandt').onclick=()=>{const v=tv('lt');if(!v)return;if(st.crash){smsg('Volo interrotto: premi prima "Annulla atterraggio".');return}const[h,mi]=v.split(':').map(Number),a=new Date(st.air);
   let l=Date.UTC(a.getUTCFullYear(),a.getUTCMonth(),a.getUTCDate(),h,mi);while(l<st.air)l+=864e5;st.land=l;save()};
 $('bland0').onclick=()=>{st.land=null;st.crash=null;save()};
 $('bplan').onclick=()=>{st.air=st.planAir;st.plan=true;st.off=0;save()};
-const setAir=()=>{if(!$('dd').value||!$('tt').value)return;const[y,m,d]=$('dd').value.split('-').map(Number),[h,mi]=$('tt').value.split(':').map(Number);st.air=Date.UTC(y,m-1,d,h,mi);st.plan=false;save()};
+const setAir=()=>{if(!$('dd').value||!tv('tt'))return;const[y,m,d]=$('dd').value.split('-').map(Number),[h,mi]=tv('tt').split(':').map(Number);st.air=Date.UTC(y,m-1,d,h,mi);st.plan=false;save()};
 $('dd').onchange=setAir;$('tt').onchange=setAir;
 $('bfx').onclick=()=>{
-  const i=+$('fx').value,v=$('fxt').value;if(!v||!pts[i])return;
+  const i=+$('fx').value,v=tv('fxt');if(!v||!pts[i])return;
   const[h,mi]=v.split(':').map(Number),pl=st.air+pts[i].t*1000,dd=new Date(pl);
   let act=Date.UTC(dd.getUTCFullYear(),dd.getUTCMonth(),dd.getUTCDate(),h,mi);
   if(act-pl>12*3600e3)act-=864e5;if(pl-act>12*3600e3)act+=864e5;
