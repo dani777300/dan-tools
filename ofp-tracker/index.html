@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -54,7 +54,7 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
 </style>
 <header>
   <h1 id="ttl">OFP Tracker</h1>
-  <div id="sub">Posizione stimata dall'ultimo OFP SimBrief</div>
+  <div id="sub">Estimated position from the latest SimBrief OFP</div>
   <a id="hl" href="storico.html">Logbook</a>
   <div id="badge">—</div>
 </header>
@@ -62,77 +62,77 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
   <div id="map"></div>
   <aside>
     <div class="big">
-      <div class="r"><span>Ora</span><b id="now">--:--z</b></div>
-      <div class="r"><span>In volo da</span><b id="el">—</b></div>
-      <div class="r"><span>Quota stimata</span><b id="alt">—</b></div>
-      <div class="r"><span>GS piano</span><b id="gs">—</b></div>
-      <div class="r tod"><span>ToD fra</span><b id="tod">—</b></div>
-      <div class="r tod"><span>ToD alle</span><b id="todz">—</b></div>
+      <div class="r"><span>Time</span><b id="now">--:--z</b></div>
+      <div class="r"><span>Flight time</span><b id="el">—</b></div>
+      <div class="r"><span>Est. altitude</span><b id="alt">—</b></div>
+      <div class="r"><span>Planned GS</span><b id="gs">—</b></div>
+      <div class="r tod"><span>ToD in</span><b id="tod">—</b></div>
+      <div class="r tod"><span>ToD at</span><b id="todz">—</b></div>
       <div class="r"><span>ETA</span><b id="eta">—</b></div>
-      <div class="r"><span>Mancano</span><b id="rem">—</b></div>
-      <div class="r w"><span>Prossimo fix</span><b id="nx">—</b></div>
-      <div class="r w"><span>Ai comandi entro (ToD − 30 min)</span><b id="seat">—</b></div>
+      <div class="r"><span>Remaining</span><b id="rem">—</b></div>
+      <div class="r w"><span>Next fix</span><b id="nx">—</b></div>
+      <div class="r w"><span>At the controls by (ToD − 30 min)</span><b id="seat">—</b></div>
     </div>
     <div class="bar"><i id="prog"></i></div>
 
     <fieldset id="err">
-      <legend>OFP non scaricato</legend>
+      <legend>OFP not loaded</legend>
       <div id="errmsg" class="note"></div>
-      <p class="note">Apri <a id="jl" href="#" target="_blank" rel="noopener">questo link</a>, copia tutto e incollalo qui, oppure carica il file.</p>
-      <textarea id="paste" rows="3" style="width:100%" placeholder="Incolla il JSON dell'OFP"></textarea>
-      <div class="row"><button id="bpaste">Usa testo</button><input type="file" id="file" accept=".json,application/json"></div>
+      <p class="note">Open <a id="jl" href="#" target="_blank" rel="noopener">this link</a>, copy everything and paste it here, or upload the file.</p>
+      <textarea id="paste" rows="3" style="width:100%" placeholder="Paste the OFP JSON"></textarea>
+      <div class="row"><button id="bpaste">Use text</button><input type="file" id="file" accept=".json,application/json"></div>
     </fieldset>
 
     <fieldset>
-      <legend>Decollo (UTC)</legend>
+      <legend>Takeoff (UTC)</legend>
       <div class="row"><input type="date" id="dd"><input id="tt" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"></div>
-      <div class="row"><button id="bnow">Decollato adesso</button><button id="bplan">Orario OFP</button></div>
+      <div class="row"><button id="bnow">Airborne now</button><button id="bplan">OFP time</button></div>
       <p class="note" id="src"></p>
       <p class="note" id="sync"></p>
     </fieldset>
 
     <fieldset>
-      <legend>Atterraggio (UTC)</legend>
-      <div class="row"><button id="bland">Atterrato adesso</button></div>
-      <div class="row"><input id="lt" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"><button id="blandt">Atterrato a quest'ora</button></div>
-      <div class="row"><button id="bland0">Annulla atterraggio</button></div>
-      <p class="note" id="lsum">Non ancora atterrato.</p>
-      <div class="row"><button id="bsave">Salva nel Logbook</button></div>
+      <legend>Landing (UTC)</legend>
+      <div class="row"><button id="bland">Landed now</button></div>
+      <div class="row"><input id="lt" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"><button id="blandt">Landed at this time</button></div>
+      <div class="row"><button id="bland0">Undo landing</button></div>
+      <p class="note" id="lsum">Not landed yet.</p>
+      <div class="row"><button id="bsave">Save to Logbook</button></div>
       <p class="note" id="ssum"></p>
     </fieldset>
 
     <fieldset id="crashbox">
-      <legend>Volo interrotto</legend>
-      <div class="row"><button id="bcrash">Interrompi volo</button></div>
-      <p class="note">Ferma il tracker (es. crash del sim). Non salva niente nel Logbook. Premi due volte per confermare; "Annulla atterraggio" per riprendere.</p>
+      <legend>Abort flight</legend>
+      <div class="row"><button id="bcrash">Abort flight</button></div>
+      <p class="note">Stops the tracker (e.g. sim crash). Nothing is saved to the Logbook. Tap twice to confirm; "Undo landing" to resume.</p>
     </fieldset>
 
     <fieldset>
-      <legend>Correzione</legend>
-      <div class="row"><input id="fn" autocapitalize="characters" placeholder="Volo (es. CPA75)"><button id="bfn">Correggi volo</button></div>
-      <div class="row"><select id="fx"></select><input id="fxt" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" title="Orario reale sul fix (UTC)"></div>
-      <div class="row"><button id="bfx">Sono qui a quest'ora</button></div>
-      <div class="row"><button id="bm5">−5 min</button><button id="bp5">+5 min</button><button id="b0">Azzera</button></div>
-      <p class="note">Scarto attuale: <strong id="off">0 min</strong></p>
+      <legend>Correction</legend>
+      <div class="row"><input id="fn" autocapitalize="characters" placeholder="Flight (e.g. CPA75)"><button id="bfn">Set flight no.</button></div>
+      <div class="row"><select id="fx"></select><input id="fxt" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" title="Actual time over the fix (UTC)"></div>
+      <div class="row"><button id="bfx">I was here at this time</button></div>
+      <div class="row"><button id="bm5">−5 min</button><button id="bp5">+5 min</button><button id="b0">Reset</button></div>
+      <p class="note">Current offset: <strong id="off">0 min</strong></p>
     </fieldset>
 
     <fieldset>
       <legend>Test</legend>
-      <label class="row" style="gap:8px"><input type="checkbox" id="pv" style="flex:none;min-height:auto;width:20px;height:20px"> Anteprima: scorri il volo a mano</label>
+      <label class="row" style="gap:8px"><input type="checkbox" id="pv" style="flex:none;min-height:auto;width:20px;height:20px"> Preview: scrub through the flight</label>
       <input type="range" id="sl" min="0" max="1" value="0" step="60" style="width:100%;padding:0">
-      <div class="row"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fol" checked style="min-height:auto;width:20px;height:20px;flex:none"> Segui l'aereo</label></div>
+      <div class="row"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fol" checked style="min-height:auto;width:20px;height:20px;flex:none"> Follow aircraft</label></div>
     </fieldset>
 
     <fieldset>
       <legend>Logbook (GitHub)</legend>
-      <div class="row"><input id="tok" type="password" autocomplete="off" placeholder="Token GitHub"><button id="btok">Salva token</button></div>
-      <p class="note" id="toknote">Serve solo per salvare i voli da questo dispositivo. <a href="storico.html" style="color:var(--cy)">Apri il Logbook</a></p>
+      <div class="row"><input id="tok" type="password" autocomplete="off" placeholder="GitHub token"><button id="btok">Save token</button></div>
+      <p class="note" id="toknote">Only needed to save flights from this device. <a href="storico.html" style="color:var(--cy)">Open the Logbook</a></p>
     </fieldset>
 
     <fieldset>
       <legend>SimBrief</legend>
-      <div class="row"><input id="pid" inputmode="numeric" placeholder="Pilot ID"><button id="brl">Ricarica OFP</button></div>
-      <p class="note">Posizione calcolata dai tempi pianificati dell'OFP, non dal simulatore.</p>
+      <div class="row"><input id="pid" inputmode="numeric" placeholder="Pilot ID"><button id="brl">Reload OFP</button></div>
+      <p class="note">Position computed from the OFP planned times, not from the simulator.</p>
     </fieldset>
   </aside>
 </main>
@@ -157,9 +157,9 @@ const map=L.map('map',{zoomControl:true,attributionControl:true}).setView([41.8,
 const esri='https://server.arcgisonline.com/ArcGIS/rest/services/';
 const et=s=>L.tileLayer(esri+s+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'Tiles © Esri'});
 const bases={
-  'Scura':L.layerGroup([et('Canvas/World_Dark_Gray_Base'),et('Canvas/World_Dark_Gray_Reference')]),
+  'Dark':L.layerGroup([et('Canvas/World_Dark_Gray_Base'),et('Canvas/World_Dark_Gray_Reference')]),
   'Satellite':L.layerGroup([et('World_Imagery'),et('Reference/World_Boundaries_and_Places')]),
-  'Topografica':et('World_Topo_Map')
+  'Topographic':et('World_Topo_Map')
 };
 const radar=L.tileLayer('data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==',{opacity:.75,maxNativeZoom:7,maxZoom:16,zIndex:5,attribution:'<a href="https://www.rainviewer.com" target="_blank" rel="noopener">Weather data by RainViewer</a>'});
 let radarT=0;
@@ -177,9 +177,9 @@ function nightPoly(ms){
   const pole=dec>0?-90:90;out.push([pole,540],[pole,-360]);return out;
 }
 const night=L.polygon(nightPoly(Date.now()),{stroke:false,fillColor:'#000',fillOpacity:.4,interactive:false});
-const overlays={'Radar meteo':radar,'Giorno / notte':night};
-const mpref=(()=>{let p;try{p=JSON.parse(localStorage.getItem('sbt-map'))}catch(e){}return p&&typeof p==='object'?p:{b:'Scura',o:[]}})();
-(bases[mpref.b]||bases['Scura']).addTo(map);
+const overlays={'Weather radar':radar,'Day / night':night};
+const mpref=(()=>{let p;try{p=JSON.parse(localStorage.getItem('sbt-map'))}catch(e){}p=p&&typeof p==='object'?p:{b:'Dark',o:[]};const old={'Scura':'Dark','Topografica':'Topographic','Radar meteo':'Weather radar','Giorno / notte':'Day / night'};p.b=old[p.b]||p.b;p.o=(p.o||[]).map(n=>old[n]||n);return p})();
+(bases[mpref.b]||bases['Dark']).addTo(map);
 (mpref.o||[]).forEach(n=>overlays[n]&&overlays[n].addTo(map));
 L.control.layers(bases,overlays,{position:'topright'}).addTo(map);
 const mSave=()=>{try{localStorage.setItem('sbt-map',JSON.stringify(mpref))}catch(e){}};
@@ -198,7 +198,7 @@ const ac=L.marker([0,0],{icon:L.divIcon({className:'',html:acSvg(0),iconSize:[34
 function sURL(){return 'https://www.simbrief.com/api/xml.fetcher.php?userid='+encodeURIComponent(pid)+'&json=1'}
 
 async function load(){
-  $('badge').textContent='Scarico OFP…';
+  $('badge').textContent='Loading OFP…';
   try{
     const r=await fetch(sURL()+'&_='+Date.now());
     if(!r.ok)throw new Error('HTTP '+r.status);
@@ -207,7 +207,7 @@ async function load(){
     setOfp(d);
   }catch(e){fail(e.message||String(e))}
 }
-function fail(m){$('err').style.display='block';$('errmsg').textContent='Errore: '+m;$('jl').href=sURL();$('badge').textContent='Nessun OFP'}
+function fail(m){$('err').style.display='block';$('errmsg').textContent='Error: '+m;$('jl').href=sURL();$('badge').textContent='No OFP'}
 
 function gc(a,b){const d=Math.sin((b.lat-a.lat)*R/2)**2+Math.cos(a.lat*R)*Math.cos(b.lat*R)*Math.sin((b.lon-a.lon)*R/2)**2;return 2*Math.asin(Math.sqrt(d))}
 function slerp(a,b,f){
@@ -261,19 +261,19 @@ const ofpFn=()=>{const g=ofp&&ofp.general||{};return (g.icao_airline||'')+(g.fli
 const curFn=()=>st&&st.fn||ofpFn();
 function setTtl(){if(!ofp)return;$('ttl').textContent=curFn()+'  '+(ofp.origin||{}).icao_code+' → '+(ofp.destination||{}).icao_code}
 function fill(){
-  $('fn').value=st.fn||'';$('fn').placeholder='Volo (OFP: '+(ofpFn()||'—')+')';setTtl();
+  $('fn').value=st.fn||'';$('fn').placeholder='Flight (OFP: '+(ofpFn()||'—')+')';setTtl();
   const ad=new Date(st.air);
   $('dd').value=ad.getUTCFullYear()+'-'+p2(ad.getUTCMonth()+1)+'-'+p2(ad.getUTCDate());
   $('tt').value=p2(ad.getUTCHours())+':'+p2(ad.getUTCMinutes());
-  $('src').textContent=st.plan?"Orario pianificato dall'OFP, non quello reale: il decollo reale non è ancora stato impostato.":'Decollo reale impostato.';
+  $('src').textContent=st.plan?"Planned OFP time, not the actual one: the actual takeoff has not been set yet.":'Actual takeoff set.';
   $('src').classList.toggle('pl',!!st.plan);
   $('fx').innerHTML=pts.map((p,i)=>`<option value="${i}">${p.id.replace(/[<>&"']/g,'')} (+${dur(p.t)})</option>`).join('');
   $('off').textContent=(st.off>0?'+':'')+Math.round(st.off)+' min';
-  if(st.crash)$('lsum').textContent='Volo interrotto alle '+hz(st.crash)+' dopo '+dur((st.crash-st.air)/1000)+' di volo.';
+  if(st.crash)$('lsum').textContent='Flight aborted at '+hz(st.crash)+' after '+dur((st.crash-st.air)/1000)+' of flight.';
   else if(st.land){const L=new Date(st.land);$('lt').value=p2(L.getUTCHours())+':'+p2(L.getUTCMinutes());
     const real=(st.land-st.air)/1000,dm=Math.round((real-T)/60),eta=st.planAir+T*1000;
-    $('lsum').textContent='Atterrato '+hz(st.land)+' (ETA OFP '+hz(eta)+'). Volo reale '+dur(real)+' contro '+dur(T)+' pianificate: '+(dm>0?'+':'')+dm+' min.';}
-  else $('lsum').textContent='Non ancora atterrato.';
+    $('lsum').textContent='Landed '+hz(st.land)+' (OFP ETA '+hz(eta)+'). Actual flight time '+dur(real)+' vs '+dur(T)+' planned: '+(dm>0?'+':'')+dm+' min.';}
+  else $('lsum').textContent='Not landed yet.';
 }
 function saveLocal(){ls.set(key,{air:st.air,plan:st.plan,off:st.off,land:st.land||null,crash:st.crash||null,fn:st.fn||null,updated:st.updated||0})}
 function save(){st.updated=Date.now();saveLocal();fill();tick();schedulePush()}
@@ -296,17 +296,17 @@ function tick(){
   ac.setLatLng([p.lat,p.lon]);ac.setIcon(L.divIcon({className:'',html:acSvg(p.b),iconSize:[34,34],iconAnchor:[17,17]}));
   flown.setLatLngs(pts.slice(0,p.i+1).map(q=>[q.lat,q.lon]).concat([[p.lat,p.lon]]));
   if($('fol').checked&&p.ph!=='pre')map.panTo([p.lat,p.lon],{animate:false});
-  const ph={pre:'A terra',arr:'Arrivato',CLB:'Salita',CRZ:'Crociera',DSC:'Discesa'}[p.ph]||p.ph||'In volo';
-  $('badge').textContent=(pv?'ANTEPRIMA · ':'')+(st.land&&!pv?'Atterrato '+hz(st.land):st.crash&&!pv?'Interrotto '+hz(st.crash):ph);$('badge').className=pv?'pv':st.crash?'cr':'';
+  const ph={pre:'On ground',arr:'Arrived',CLB:'Climb',CRZ:'Cruise',DSC:'Descent'}[p.ph]||p.ph||'Airborne';
+  $('badge').textContent=(pv?'PREVIEW · ':'')+(st.land&&!pv?'Landed '+hz(st.land):st.crash&&!pv?'Aborted '+hz(st.crash):ph);$('badge').className=pv?'pv':st.crash?'cr':'';
   $('el').textContent=st.land&&!pv?dur((st.land-st.air)/1000):st.crash&&!pv?dur((st.crash-st.air)/1000):t>0?dur(Math.min(t,T)):'—';
   $('alt').textContent=p.ph==='pre'||p.ph==='arr'?'—':p.alt>=18000?'FL'+p2(Math.round(p.alt/100)).padStart(3,'0'):Math.round(p.alt/100)*100+' ft';
   $('gs').textContent=p.gs?Math.round(p.gs)+' kt':'—';
   if(todI>0){const tt=pts[todI].t,todMs=base+tt*1000;
-    $('tod').textContent=t<tt?dur(tt-Math.max(t,0)):'passato';
+    $('tod').textContent=t<tt?dur(tt-Math.max(t,0)):'passed';
     $('todz').textContent=hz(todMs);$('seat').textContent=hz(todMs-30*60000);}
   $('eta').textContent=st.land&&!pv?hz(st.land):hz(base+T*1000);
   $('rem').textContent=Math.max(0,Math.round(D-(p.dist||0)))+' NM';
-  $('nx').textContent=p.next?p.next.id+' alle '+hz(base+p.next.t*1000):'—';
+  $('nx').textContent=p.next?p.next.id+' at '+hz(base+p.next.t*1000):'—';
   $('prog').style.width=Math.max(0,Math.min(100,t/T*100))+'%';
 }
 
@@ -314,7 +314,7 @@ const GH=(()=>{const m=location.hostname.match(/^([^.]+)\.github\.io$/i),seg=loc
 const enc=s=>{let b='';new TextEncoder().encode(s).forEach(x=>b+=String.fromCharCode(x));return btoa(b)};
 const dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
 const smsg=(m,w)=>{$('ssum').textContent=m;$('ssum').classList.toggle('warn',!!w)};
-const tokNote=()=>{$('toknote').firstChild.textContent=ls.get('sbt-gh','')?'Token salvato su questo dispositivo. ':'Serve solo per salvare i voli da questo dispositivo. '};
+const tokNote=()=>{$('toknote').firstChild.textContent=ls.get('sbt-gh','')?'Token saved on this device. ':'Only needed to save flights from this device. '};
 tokNote();
 $('btok').onclick=()=>{const v=$('tok').value.trim();ls.set('sbt-gh',v);$('tok').value='';tokNote()};
 function record(){
@@ -327,49 +327,49 @@ function record(){
 }
 function planOk(b){
   if(!st.plan||b.classList.contains('arm')){clearTimeout(b._w);if(b._o){b.textContent=b._o;b._o=null}b.classList.remove('arm');return true}
-  b._o=b.textContent;b.classList.add('arm');b.textContent='Salva comunque';
-  smsg("Attenzione: il decollo è ancora quello pianificato dall'OFP ("+hz(st.air)+"), non quello reale. Correggilo in \"Decollo (UTC)\", oppure premi \"Salva comunque\" entro 8 secondi.",true);
+  b._o=b.textContent;b.classList.add('arm');b.textContent='Save anyway';
+  smsg("Warning: the takeoff time is still the OFP planned one ("+hz(st.air)+"), not the actual one. Fix it in \"Takeoff (UTC)\", or tap \"Save anyway\" within 8 seconds.",true);
   clearTimeout(b._w);b._w=setTimeout(()=>{b.classList.remove('arm');if(b._o){b.textContent=b._o;b._o=null}smsg('')},8000);
   return false;
 }
 $('bsave').onclick=()=>{
-  if(!ofp){smsg('Nessun OFP caricato.');return}
-  if(st.crash){smsg('Volo interrotto: non si salva nel Logbook. Per riprenderlo premi "Annulla atterraggio".');return}
-  if(!st.land){smsg("Segna prima l'atterraggio.");return}
+  if(!ofp){smsg('No OFP loaded.');return}
+  if(st.crash){smsg('Flight aborted: it cannot be saved to the Logbook. To resume it tap "Undo landing".');return}
+  if(!st.land){smsg('Set the landing first.');return}
   if(!planOk($('bsave')))return;
   store(record(),$('bsave'));
 };
 $('bcrash').onclick=()=>{
   const b=$('bcrash');
-  if(!ofp){smsg('Nessun OFP caricato.');return}
-  if(st.land){smsg('Il volo risulta atterrato: premi prima "Annulla atterraggio".');return}
-  if(st.crash){smsg('Il volo è già interrotto.');return}
-  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Conferma: interrompi';clearTimeout(b._t);b._t=setTimeout(()=>{b.classList.remove('arm');b.textContent='Interrompi volo'},6000);return}
-  clearTimeout(b._t);b.classList.remove('arm');b.textContent='Interrompi volo';
-  st.crash=Date.now();st.land=null;save();smsg('Volo interrotto alle '+hz(st.crash)+'. Non salvato nel Logbook.');
+  if(!ofp){smsg('No OFP loaded.');return}
+  if(st.land){smsg('The flight is marked as landed: tap "Undo landing" first.');return}
+  if(st.crash){smsg('The flight is already aborted.');return}
+  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Confirm: abort';clearTimeout(b._t);b._t=setTimeout(()=>{b.classList.remove('arm');b.textContent='Abort flight'},6000);return}
+  clearTimeout(b._t);b.classList.remove('arm');b.textContent='Abort flight';
+  st.crash=Date.now();st.land=null;save();smsg('Flight aborted at '+hz(st.crash)+'. Not saved to the Logbook.');
 };
 async function store(rec,btn){
   const tok=ls.get('sbt-gh','');
-  if(!tok){smsg('Manca il token GitHub: inseriscilo nel riquadro Logbook.');return false}
-  smsg('Salvo…');btn.disabled=true;let ok=false;
+  if(!tok){smsg('GitHub token missing: enter it in the Logbook box.');return false}
+  smsg('Saving…');btn.disabled=true;let ok=false;
   const url='https://api.github.com/repos/'+GH.o+'/'+GH.r+'/contents/'+GH.p,h={Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'};
   try{
     let list=[],sha;
     const g=await fetch(url+'?_='+Date.now(),{headers:h,cache:'no-store'});
     if(g.ok){const j=await g.json();sha=j.sha;list=JSON.parse(dec(j.content)||'[]')}
-    else if(g.status!==404)throw new Error('lettura HTTP '+g.status+(g.status===401?' (token non valido o scaduto)':''));
+    else if(g.status!==404)throw new Error('read HTTP '+g.status+(g.status===401?' (token invalid or expired)':''));
     list=list.filter(x=>x.id!==rec.id);list.push(rec);list.sort((a,b)=>a.air-b.air);
-    const body={message:'Logbook: '+rec.orig+'-'+rec.dest+' '+rec.date+(rec.status==='crash'?' (interrotto)':''),content:enc('[\n'+list.map(x=>JSON.stringify(x)).join(',\n')+'\n]\n')};
+    const body={message:'Logbook: '+rec.orig+'-'+rec.dest+' '+rec.date+(rec.status==='crash'?' (aborted)':''),content:enc('[\n'+list.map(x=>JSON.stringify(x)).join(',\n')+'\n]\n')};
     if(sha)body.sha=sha;
     const r=await fetch(url,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},h),body:JSON.stringify(body)});
-    if(!r.ok)throw new Error('scrittura HTTP '+r.status+(r.status===401?' (token non valido o scaduto)':r.status===403||r.status===404?' (il token non ha il permesso di scrittura sul repo)':''));
-    smsg((rec.status==='crash'?'Volo interrotto salvato nel Logbook: ':'Salvato nel Logbook: ')+rec.orig+' → '+rec.dest+' del '+rec.date+' ('+list.length+' voli in totale).');ok=true;
-  }catch(e){smsg('Errore: '+e.message)}
+    if(!r.ok)throw new Error('write HTTP '+r.status+(r.status===401?' (token invalid or expired)':r.status===403||r.status===404?' (the token has no write permission on the repo)':''));
+    smsg((rec.status==='crash'?'Aborted flight saved to the Logbook: ':'Saved to the Logbook: ')+rec.orig+' → '+rec.dest+' on '+rec.date+' ('+list.length+' flights in total).');ok=true;
+  }catch(e){smsg('Error: '+e.message)}
   btn.disabled=false;return ok;
 }
 $('bnow').onclick=()=>{st.air=Date.now();st.plan=false;st.off=0;st.land=null;st.crash=null;save()};
-$('bland').onclick=()=>{if(st.crash){smsg('Volo interrotto: premi prima "Annulla atterraggio".');return}st.land=Date.now();save()};
-$('blandt').onclick=()=>{const v=tv('lt');if(!v)return;if(st.crash){smsg('Volo interrotto: premi prima "Annulla atterraggio".');return}const[h,mi]=v.split(':').map(Number),a=new Date(st.air);
+$('bland').onclick=()=>{if(st.crash){smsg('Flight aborted: tap "Undo landing" first.');return}st.land=Date.now();save()};
+$('blandt').onclick=()=>{const v=tv('lt');if(!v)return;if(st.crash){smsg('Flight aborted: tap "Undo landing" first.');return}const[h,mi]=v.split(':').map(Number),a=new Date(st.air);
   let l=Date.UTC(a.getUTCFullYear(),a.getUTCMonth(),a.getUTCDate(),h,mi);while(l<st.air)l+=864e5;st.land=l;save()};
 $('bland0').onclick=()=>{st.land=null;st.crash=null;save()};
 $('bplan').onclick=()=>{st.air=st.planAir;st.plan=true;st.off=0;save()};
@@ -387,8 +387,8 @@ $('fn').onkeydown=e=>{if(e.key==='Enter')$('bfn').click()};
 $('bm5').onclick=()=>{st.off-=5;save()};$('bp5').onclick=()=>{st.off+=5;save()};$('b0').onclick=()=>{st.off=0;save()};
 $('sl').oninput=()=>{$('pv').checked=true;tick()};$('pv').onchange=tick;
 $('brl').onclick=()=>{pid=$('pid').value.trim()||pid;if(!pid)return;ls.set('sbt-pid',pid);load()};
-$('bpaste').onclick=()=>{try{setOfp(JSON.parse($('paste').value))}catch(e){fail('JSON non valido')}};
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{setOfp(JSON.parse(await f.text()))}catch(x){fail('File non valido')}};
+$('bpaste').onclick=()=>{try{setOfp(JSON.parse($('paste').value))}catch(e){fail('Invalid JSON')}};
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{setOfp(JSON.parse(await f.text()))}catch(x){fail('Invalid file')}};
 
 const LIVE='ofp-tracker/live.json',SK=['air','plan','off','land','crash','fn'];
 const api=p=>'https://api.github.com/repos/'+GH.o+'/'+GH.r+'/contents/'+p;
@@ -406,34 +406,34 @@ async function liveGet(){
 function adopt(d){
   if(!d||!st||!ofp||String(d.id)!==ofpId()||!(d.updated>(st.updated||0)))return false;
   SK.forEach(k=>{const v=d[k];st[k]=v==null?(k==='off'?0:k==='plan'?false:null):v});st.updated=d.updated;
-  saveLocal();fill();tick();syncNote('Aggiornato da un altro dispositivo ('+hz(d.updated)+').');return true;
+  saveLocal();fill();tick();syncNote('Updated from another device ('+hz(d.updated)+').');return true;
 }
 async function livePoll(){if(!ofp)return;const g=await liveGet();if(g)adopt(g.d)}
 let pushT=null,pushing=false;
 function schedulePush(){clearTimeout(pushT);pushT=setTimeout(livePush,1200)}
 async function livePush(){
   const tok=ls.get('sbt-gh','');
-  if(!ofp)return;if(!tok){syncNote('Non sincronizzato: manca il token GitHub su questo dispositivo.');return}
-  if(pushing){schedulePush();return}pushing=true;syncNote('Sincronizzo…');
+  if(!ofp)return;if(!tok){syncNote('Not synced: GitHub token missing on this device.');return}
+  if(pushing){schedulePush();return}pushing=true;syncNote('Syncing…');
   const body={id:ofpId(),updated:st.updated};SK.forEach(k=>body[k]=st[k]==null?null:st[k]);
   const h={Authorization:'Bearer '+tok,Accept:'application/vnd.github+json','Content-Type':'application/json'};
   try{
     for(let i=0;i<3;i++){
       const g=await liveGet();
       if(g&&g.d&&String(g.d.id)===body.id&&g.d.updated>body.updated){adopt(g.d);break}
-      const pl={message:'Volo in corso: '+((ofp.origin||{}).icao_code||'')+'-'+((ofp.destination||{}).icao_code||''),content:enc(JSON.stringify(body)+'\n')};
+      const pl={message:'Live flight: '+((ofp.origin||{}).icao_code||'')+'-'+((ofp.destination||{}).icao_code||''),content:enc(JSON.stringify(body)+'\n')};
       if(g&&g.sha)pl.sha=g.sha;
       const r=await fetch(api(LIVE),{method:'PUT',headers:h,body:JSON.stringify(pl)});
-      if(r.ok){syncNote('Sincronizzato con gli altri dispositivi ('+hz(Date.now())+').');break}
-      if(r.status!==409&&r.status!==422||i===2){syncNote('Sincronizzazione non riuscita (HTTP '+r.status+').');break}
+      if(r.ok){syncNote('Synced with your other devices ('+hz(Date.now())+').');break}
+      if(r.status!==409&&r.status!==422||i===2){syncNote('Sync failed (HTTP '+r.status+').');break}
     }
-  }catch(e){syncNote('Sincronizzazione non riuscita: '+e.message)}
+  }catch(e){syncNote('Sync failed: '+e.message)}
   pushing=false;
 }
 setInterval(livePoll,90000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')livePoll()});
 setInterval(tick,3000);
-if(pid)load();else{$('badge').textContent='Pilot ID?';$('sub').textContent='Inserisci il tuo Pilot ID SimBrief nel riquadro SimBrief e premi Ricarica OFP';$('pid').focus()}
+if(pid)load();else{$('badge').textContent='Pilot ID?';$('sub').textContent='Enter your SimBrief Pilot ID in the SimBrief box and tap Reload OFP';$('pid').focus()}
 }
 </script>
 </body>
