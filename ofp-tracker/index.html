@@ -55,7 +55,7 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
 <header>
   <h1 id="ttl">OFP Tracker</h1>
   <div id="sub">Posizione stimata dall'ultimo OFP SimBrief</div>
-  <a id="hl" href="storico.html">Storico voli</a>
+  <a id="hl" href="storico.html">LogBook</a>
   <div id="badge">—</div>
 </header>
 <main>
@@ -97,14 +97,14 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
       <div class="row"><input id="lt" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"><button id="blandt">Atterrato a quest'ora</button></div>
       <div class="row"><button id="bland0">Annulla atterraggio</button></div>
       <p class="note" id="lsum">Non ancora atterrato.</p>
-      <div class="row"><button id="bsave">Salva nello storico</button></div>
+      <div class="row"><button id="bsave">Salva nel LogBook</button></div>
       <p class="note" id="ssum"></p>
     </fieldset>
 
     <fieldset id="crashbox">
       <legend>Volo interrotto</legend>
       <div class="row"><button id="bcrash">Interrompi volo</button></div>
-      <p class="note">Ferma il tracker (es. crash del sim). Non salva niente nello storico. Premi due volte per confermare; "Annulla atterraggio" per riprendere.</p>
+      <p class="note">Ferma il tracker (es. crash del sim). Non salva niente nel LogBook. Premi due volte per confermare; "Annulla atterraggio" per riprendere.</p>
     </fieldset>
 
     <fieldset>
@@ -124,9 +124,9 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
     </fieldset>
 
     <fieldset>
-      <legend>Storico (GitHub)</legend>
+      <legend>LogBook (GitHub)</legend>
       <div class="row"><input id="tok" type="password" autocomplete="off" placeholder="Token GitHub"><button id="btok">Salva token</button></div>
-      <p class="note" id="toknote">Serve solo per salvare i voli da questo dispositivo. <a href="storico.html" style="color:var(--cy)">Apri lo storico</a></p>
+      <p class="note" id="toknote">Serve solo per salvare i voli da questo dispositivo. <a href="storico.html" style="color:var(--cy)">Apri il LogBook</a></p>
     </fieldset>
 
     <fieldset>
@@ -334,7 +334,7 @@ function planOk(b){
 }
 $('bsave').onclick=()=>{
   if(!ofp){smsg('Nessun OFP caricato.');return}
-  if(st.crash){smsg('Volo interrotto: non si salva nello storico. Per riprenderlo premi "Annulla atterraggio".');return}
+  if(st.crash){smsg('Volo interrotto: non si salva nel LogBook. Per riprenderlo premi "Annulla atterraggio".');return}
   if(!st.land){smsg("Segna prima l'atterraggio.");return}
   if(!planOk($('bsave')))return;
   store(record(),$('bsave'));
@@ -346,11 +346,11 @@ $('bcrash').onclick=()=>{
   if(st.crash){smsg('Il volo è già interrotto.');return}
   if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Conferma: interrompi';clearTimeout(b._t);b._t=setTimeout(()=>{b.classList.remove('arm');b.textContent='Interrompi volo'},6000);return}
   clearTimeout(b._t);b.classList.remove('arm');b.textContent='Interrompi volo';
-  st.crash=Date.now();st.land=null;save();smsg('Volo interrotto alle '+hz(st.crash)+'. Non salvato nello storico.');
+  st.crash=Date.now();st.land=null;save();smsg('Volo interrotto alle '+hz(st.crash)+'. Non salvato nel LogBook.');
 };
 async function store(rec,btn){
   const tok=ls.get('sbt-gh','');
-  if(!tok){smsg('Manca il token GitHub: inseriscilo nel riquadro Storico.');return false}
+  if(!tok){smsg('Manca il token GitHub: inseriscilo nel riquadro LogBook.');return false}
   smsg('Salvo…');btn.disabled=true;let ok=false;
   const url='https://api.github.com/repos/'+GH.o+'/'+GH.r+'/contents/'+GH.p,h={Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'};
   try{
@@ -359,11 +359,11 @@ async function store(rec,btn){
     if(g.ok){const j=await g.json();sha=j.sha;list=JSON.parse(dec(j.content)||'[]')}
     else if(g.status!==404)throw new Error('lettura HTTP '+g.status+(g.status===401?' (token non valido o scaduto)':''));
     list=list.filter(x=>x.id!==rec.id);list.push(rec);list.sort((a,b)=>a.air-b.air);
-    const body={message:'Storico: '+rec.orig+'-'+rec.dest+' '+rec.date+(rec.status==='crash'?' (interrotto)':''),content:enc('[\n'+list.map(x=>JSON.stringify(x)).join(',\n')+'\n]\n')};
+    const body={message:'LogBook: '+rec.orig+'-'+rec.dest+' '+rec.date+(rec.status==='crash'?' (interrotto)':''),content:enc('[\n'+list.map(x=>JSON.stringify(x)).join(',\n')+'\n]\n')};
     if(sha)body.sha=sha;
     const r=await fetch(url,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},h),body:JSON.stringify(body)});
     if(!r.ok)throw new Error('scrittura HTTP '+r.status+(r.status===401?' (token non valido o scaduto)':r.status===403||r.status===404?' (il token non ha il permesso di scrittura sul repo)':''));
-    smsg((rec.status==='crash'?'Volo interrotto salvato nello storico: ':'Salvato nello storico: ')+rec.orig+' → '+rec.dest+' del '+rec.date+' ('+list.length+' voli in totale).');ok=true;
+    smsg((rec.status==='crash'?'Volo interrotto salvato nel LogBook: ':'Salvato nel LogBook: ')+rec.orig+' → '+rec.dest+' del '+rec.date+' ('+list.length+' voli in totale).');ok=true;
   }catch(e){smsg('Errore: '+e.message)}
   btn.disabled=false;return ok;
 }

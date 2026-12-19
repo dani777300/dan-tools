@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Storico voli</title>
+<title>LogBook</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&family=Inter:wght@400;600&display=swap">
 <style>
@@ -33,7 +33,7 @@ header a{margin-left:auto;font-weight:600;text-decoration:none;padding:8px 4px}
 .leaflet-tooltip.lbl::before{display:none}
 </style>
 <header>
-  <h1>Storico voli</h1>
+  <h1>LogBook</h1>
   <a href="./">← Tracker</a>
 </header>
 <div class="tot">
@@ -58,7 +58,7 @@ tbody tr.f td{border-bottom:0}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--dim)}.stack td.n{text-align:start}}
 </style>
 <section class="list">
-  <p id="st">Carico lo storico…</p>
+  <p id="st">Carico il LogBook…</p>
   <table class="stack">
     <thead><tr><th>Data</th><th>Volo</th><th>Tratta</th><th>Aereo</th><th class="n">Volo reale</th><th class="n">Piano</th><th class="n">Δ</th><th class="n">NM</th></tr></thead>
     <tbody id="tb"></tbody>
@@ -123,7 +123,7 @@ function render(){
   if(data.length){const b=L.featureGroup(lines).getBounds();if(b.isValid())map.fitBounds(b,{padding:[30,30]})}
 }
 
-getData().then(d=>{data=Array.isArray(d)?d:[];render()}).catch(e=>{$('st').textContent='Errore nel caricare lo storico: '+e.message});
+getData().then(d=>{data=Array.isArray(d)?d:[];render()}).catch(e=>{$('st').textContent='Errore nel caricare il LogBook: '+e.message});
 }
 </script>
 </body>
