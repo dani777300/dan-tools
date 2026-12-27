@@ -85,8 +85,9 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
 
     <fieldset>
       <legend>Takeoff (UTC)</legend>
-      <div class="row"><input type="date" id="dd"><input id="tt" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"></div>
-      <div class="row"><button id="bnow">Airborne now</button><button id="bplan">OFP time</button></div>
+      <div class="row"><button id="bnow">Airborne now</button></div>
+      <div class="row"><input id="tt" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off"><button id="bairt">Airborne at this time</button></div>
+      <div class="row"><button id="bair0">Undo takeoff</button></div>
       <p class="note" id="src"></p>
       <p class="note" id="sync"></p>
     </fieldset>
@@ -262,10 +263,9 @@ const curFn=()=>st&&st.fn||ofpFn();
 function setTtl(){if(!ofp)return;$('ttl').textContent=curFn()+'  '+(ofp.origin||{}).icao_code+' → '+(ofp.destination||{}).icao_code}
 function fill(){
   $('fn').value=st.fn||'';$('fn').placeholder='Flight (OFP: '+(ofpFn()||'—')+')';setTtl();
-  const ad=new Date(st.air);
-  $('dd').value=ad.getUTCFullYear()+'-'+p2(ad.getUTCMonth()+1)+'-'+p2(ad.getUTCDate());
+  const ad=new Date(st.air),dl=ad.getUTCDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][ad.getUTCMonth()];
   $('tt').value=p2(ad.getUTCHours())+':'+p2(ad.getUTCMinutes());
-  $('src').textContent=st.plan?"Planned OFP time, not the actual one: the actual takeoff has not been set yet.":'Actual takeoff set.';
+  $('src').textContent=st.plan?'Not airborne yet: using the OFP planned takeoff ('+hz(st.air)+', '+dl+').':'Airborne '+hz(st.air)+', '+dl+'.';
   $('src').classList.toggle('pl',!!st.plan);
   $('fx').innerHTML=pts.map((p,i)=>`<option value="${i}">${p.id.replace(/[<>&"']/g,'')} (+${dur(p.t)})</option>`).join('');
   $('off').textContent=(st.off>0?'+':'')+Math.round(st.off)+' min';
@@ -328,7 +328,7 @@ function record(){
 function planOk(b){
   if(!st.plan||b.classList.contains('arm')){clearTimeout(b._w);if(b._o){b.textContent=b._o;b._o=null}b.classList.remove('arm');return true}
   b._o=b.textContent;b.classList.add('arm');b.textContent='Save anyway';
-  smsg("Warning: the takeoff time is still the OFP planned one ("+hz(st.air)+"), not the actual one. Fix it in \"Takeoff (UTC)\", or tap \"Save anyway\" within 8 seconds.",true);
+  smsg("Warning: the takeoff time is still the OFP planned one ("+hz(st.air)+"), not the actual one. Set it in \"Takeoff (UTC)\", or tap \"Save anyway\" within 8 seconds.",true);
   clearTimeout(b._w);b._w=setTimeout(()=>{b.classList.remove('arm');if(b._o){b.textContent=b._o;b._o=null}smsg('')},8000);
   return false;
 }
@@ -372,9 +372,11 @@ $('bland').onclick=()=>{if(st.crash){smsg('Flight aborted: tap "Undo landing" fi
 $('blandt').onclick=()=>{const v=tv('lt');if(!v)return;if(st.crash){smsg('Flight aborted: tap "Undo landing" first.');return}const[h,mi]=v.split(':').map(Number),a=new Date(st.air);
   let l=Date.UTC(a.getUTCFullYear(),a.getUTCMonth(),a.getUTCDate(),h,mi);while(l<st.air)l+=864e5;st.land=l;save()};
 $('bland0').onclick=()=>{st.land=null;st.crash=null;save()};
-$('bplan').onclick=()=>{st.air=st.planAir;st.plan=true;st.off=0;save()};
-const setAir=()=>{if(!$('dd').value||!tv('tt'))return;const[y,m,d]=$('dd').value.split('-').map(Number),[h,mi]=tv('tt').split(':').map(Number);st.air=Date.UTC(y,m-1,d,h,mi);st.plan=false;save()};
-$('dd').onchange=setAir;$('tt').onchange=setAir;
+$('bairt').onclick=()=>{const v=tv('tt');if(!v)return;const[h,mi]=v.split(':').map(Number),n=new Date();
+  let a=Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate(),h,mi);if(a>Date.now()+3600e3)a-=864e5;
+  st.air=a;st.plan=false;st.off=0;save()};
+$('bair0').onclick=()=>{st.air=st.planAir;st.plan=true;st.off=0;save()};
+$('tt').onkeydown=e=>{if(e.key==='Enter')$('bairt').click()};$('lt').onkeydown=e=>{if(e.key==='Enter')$('blandt').click()};
 $('bfx').onclick=()=>{
   const i=+$('fx').value,v=tv('fxt');if(!v||!pts[i])return;
   const[h,mi]=v.split(':').map(Number),pl=st.air+pts[i].t*1000,dd=new Date(pl);
