@@ -94,13 +94,16 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;height:200px;padding-top:24px}
 .wk .c{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
 .wk .v{font:700 16px "Inter Tight";font-variant-numeric:tabular-nums;white-space:nowrap}
+.wk .bx{flex:1;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
 .wk .col{width:min(56px,100%);background:linear-gradient(0deg,#9b3d96,var(--mag));border-radius:6px 6px 0 0;min-height:2px}
 .wk .col.z{background:var(--line)}
 .wk .d{font-weight:600}
 .wk .s{font-size:12px;color:var(--dim);white-space:nowrap}
+.wk .s i{font-style:normal}
+@media(max-width:600px){.wk .s i{display:none}}
 </style>
-  <h2>Average week</h2>
-  <p class="note" id="wknote">Average flights per day of the week since the first flight in the Logbook.</p>
+  <h2>By day of the week</h2>
+  <p class="note" id="wknote">Share of all flights by day of the week.</p>
   <div class="card"><div class="wk" id="wk"></div></div>
 
   <h2>Punctuality & records</h2>
@@ -248,10 +251,9 @@ function render(data){
   $('st').hidden=true;
   const mx=Math.max(...S.months.map(m=>m.sec),1),ml=k=>{const[y,m]=k.split('-');return MON[+m-1]+' '+y};
   $('months').innerHTML=S.months.map(m=>`<div class="mrow"><div class="lab">${ml(m.k)}</div><div class="track"><div class="bar" style="width:${(m.sec/mx*100).toFixed(1)}%"></div></div><div class="val"><b>${dur(m.sec)}</b> · ${m.n} flight${m.n>1?'s':''} · ${fmt(m.nm)} NM</div></div>`).join('');
-  const wm=Math.max(...S.wk.map(w=>w.avg),0.01),f2=v=>v.toFixed(2).replace(/\.?0+$/,'')||'0';
-  $('wk').innerHTML=S.wk.map(w=>`<div class="c" title="${w.n} flight${w.n===1?'':'s'} on ${w.occ} ${w.l}s · ${dur(w.sec)}"><div class="v">${f2(w.avg)}</div><div class="col${w.n?'':' z'}" style="height:${(w.avg/wm*100).toFixed(1)}%"></div><div class="d">${w.l}</div><div class="s">${w.n} / ${w.occ}</div></div>`).join('');
-  const wtot=S.weeks?n/S.weeks:0;
-  $('wknote').textContent=`Average flights per day of the week (Rome time, by takeoff) over the ${S.weeks.toFixed(1).replace(/\.0$/,'')} weeks since the first flight in the Logbook: ${f2(wtot)} flights a week in total. Under each day: flights / how many of that day have passed.`;
+  const wp=w=>n?w.n/n*100:0,wm=Math.max(...S.wk.map(wp),0.01);
+  $('wk').innerHTML=S.wk.map(w=>`<div class="c" title="${w.n} flight${w.n===1?'':'s'} · ${dur(w.sec)}"><div class="bx"><div class="v">${Math.round(wp(w))}%</div><div class="col${w.n?'':' z'}" style="height:${(wp(w)/wm*85).toFixed(1)}%"></div></div><div class="d">${w.l}</div><div class="s">${w.n}<i> flight${w.n===1?'':'s'}</i></div></div>`).join('');
+  $('wknote').textContent=`Share of all flights by day of the week (Rome time, by takeoff). ${n} flights so far.`;
   const sg=v=>(v>0?'+':v<0?'−':'')+Math.abs(Math.round(v))+' min',cl=v=>v>2?'up':v<-2?'dn':'';
   $('mt').innerHTML=S.months.slice().reverse().map(m=>`<tr><td>${ml(m.k)}</td><td class="n">${m.n}</td><td class="n">${dur(m.sec)}</td><td class="n">${fmt(m.nm)}</td><td class="n ${cl(m.avg)}">${sg(m.avg)}</td><td class="n">${esc(m.longest.orig)}–${esc(m.longest.dest)} ${dur(m.longest.real)}</td></tr>`).join('')
     +(S.months.length>1?`<tr><td><b>Total</b></td><td class="n"><b>${n}</b></td><td class="n"><b>${dur(S.sec)}</b></td><td class="n"><b>${fmt(S.nm)}</b></td><td class="n ${cl(S.avgDelta)}"><b>${sg(S.avgDelta)}</b></td><td></td></tr>`:'');
