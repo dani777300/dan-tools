@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stats</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&family=Inter:wght@400;600&display=swap">
+<style>
+/* VOICE: logbook notturno, stesso linguaggio di tracker e Logbook. IDEA: la pagina riassuntiva in fondo al libretto di volo.
+   PICTURE: barre mensili delle ore di volo. COLOUR: nero-blu, ciano dati, magenta barre, ambra ritardi, verde anticipi.
+   TYPE: Inter Tight per i numeri, Inter per il testo. LAYOUT: totali in alto, mesi, poi puntualità, record, aeroporti, meteo. */
+:root{color-scheme:dark;--bg:#0a0f16;--panel:#111a24;--line:#223142;--ink:#e6edf3;--dim:#8a9bb0;--mag:#e05bd9;--grn:#3ddc84;--cy:#4fd1e8;--amb:#ffb84d;--red:#ff6b6b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+a{color:var(--cy)}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px max(3vw,14px);border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{margin:0;font:700 22px/1.1 "Inter Tight",sans-serif}
+header nav{margin-left:auto;display:flex;gap:16px}
+header nav a{font-weight:600;text-decoration:none;padding:8px 4px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(3vw,14px) 48px}
+.tot{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:14px 0}
+.r{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.r b{display:block;font:700 28px/1.1 "Inter Tight";color:var(--cy);white-space:nowrap}
+.r span{font-size:13px;color:var(--dim)}
+@media(max-width:900px){.tot{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.tot{grid-template-columns:repeat(2,minmax(0,1fr))}.r b{font-size:24px}}
+h2{font:700 20px/1.2 "Inter Tight",sans-serif;margin:28px 0 10px}
+.note{color:var(--dim);font-size:14px;margin:0 0 10px}
+#st{color:var(--dim);margin:14px 0 0}
+</style>
+<header>
+  <h1>Stats</h1>
+  <nav><a href="./">← Tracker</a><a href="storico.html">Logbook</a></nav>
+</header>
+<div class="wrap">
+  <p id="st">Loading the Logbook…</p>
+  <div class="tot">
+    <div class="r"><span>Flights</span><b id="tn">—</b></div>
+    <div class="r"><span>Flight hours</span><b id="th">—</b></div>
+    <div class="r"><span>Miles</span><b id="tm">—</b></div>
+    <div class="r"><span>Airports</span><b id="ta">—</b></div>
+    <div class="r"><span>Countries</span><b id="tc">—</b></div>
+    <div class="r"><span>Continents</span><b id="tk">—</b></div>
+  </div>
+
+<style>
+.months{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.mrow{display:grid;grid-template-columns:7em minmax(0,1fr) auto;gap:10px;align-items:center}
+.mrow .lab{font-weight:600;white-space:nowrap}
+.mrow .track{height:22px;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.mrow .bar{height:100%;background:linear-gradient(90deg,#9b3d96,var(--mag));border-radius:5px 0 0 5px}
+.mrow .val{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--dim);text-align:right}
+.mrow .val b{color:var(--ink);font-weight:600}
+@media(max-width:600px){.mrow{grid-template-columns:4.5em minmax(0,1fr)}.mrow .val{grid-column:2;text-align:left;margin-top:-4px}}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;color:var(--dim);font-weight:600;font-size:13px;border-bottom:1px solid var(--line);padding:8px}
+td{padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.up{color:var(--amb)}.dn{color:var(--grn)}
+@media(max-width:600px){#wt thead{display:none}#wt tr{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:2px 14px;padding:10px 0;border-bottom:1px solid var(--line)}#wt td{border:0;padding:0}#wt td:last-child{grid-column:1/-1}}
+</style>
+  <h2>By month</h2>
+  <div class="months" id="months"></div>
+  <div class="scroll" style="margin-top:14px"><table>
+    <thead><tr><th>Month</th><th class="n">Flights</th><th class="n">Hours</th><th class="n">Miles</th><th class="n">Avg vs plan</th><th class="n">Longest</th></tr></thead>
+    <tbody id="mt"></tbody>
+  </table></div>
+
+<style>
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:800px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h3{margin:0 0 8px;font:700 16px "Inter Tight",sans-serif}
+.split{display:flex;height:26px;border-radius:7px;overflow:hidden;border:1px solid var(--line);margin:8px 0}
+.split i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--dim)}
+.legend b{color:var(--ink);font-weight:600}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.big{font:700 34px/1.1 "Inter Tight";white-space:nowrap}
+.rec{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.rec div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.rec div:last-child{border-bottom:0}
+.rec span{color:var(--dim)}
+.rec b{font-weight:600;text-align:right}
+</style>
+  <h2>Punctuality & records</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Actual vs planned flight time</h3>
+      <div class="big" id="pavg">—</div>
+      <p class="note" style="margin:2px 0 0">average difference per flight</p>
+      <div class="split" id="psplit"></div>
+      <div class="legend" id="pleg"></div>
+    </div>
+    <div class="card">
+      <h3>Records</h3>
+      <div class="rec" id="recs"></div>
+    </div>
+  </div>
+
+<style>
+.wx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:700px){.wx{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wx .r b{color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:3px 10px;font-size:14px;white-space:nowrap}
+.chip b{color:var(--cy);font-weight:700;margin-left:4px}
+</style>
+  <h2>Weather at arrival</h2>
+  <p class="note" id="wxnote">From the METAR saved at landing.</p>
+  <div class="card" style="margin-bottom:12px">
+    <h3>Flight category at landing</h3>
+    <div class="split" id="fcsplit"></div>
+    <div class="legend" id="fcleg"></div>
+  </div>
+  <div class="wx" id="wx"></div>
+  <h3 style="font:700 16px 'Inter Tight',sans-serif;margin:16px 0 8px">Worst arrivals</h3>
+  <div class="scroll"><table id="wt">
+    <thead><tr><th>Date</th><th>Arrival</th><th>Category</th><th>METAR</th></tr></thead>
+    <tbody id="worst"></tbody>
+  </table></div>
+
+  <h2>Airports & aircraft</h2>
+  <div class="grid2">
+    <div class="card"><h3>Most visited airports</h3><p class="note">Visits: landings, plus the departure airport when a flight does not start where the previous one ended.</p><div class="chips" id="apts"></div></div>
+    <div class="card"><h3>Countries</h3><div class="chips" id="ctry"></div><h3 style="margin-top:14px">By aircraft type</h3><div class="rec" id="actype"></div></div>
+  </div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const p2=n=>String(n).padStart(2,'0');
+const dur=s=>{s=Math.max(0,Math.round(s/60));return Math.floor(s/60)+'h '+p2(s%60)};
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const GH=(()=>{const m=location.hostname.match(/^([^.]+)\.github\.io$/i),seg=location.pathname.split('/').filter(Boolean);return{o:m?m[1]:'dani777300',r:m&&seg[0]?seg[0]:'dan-tools',p:'ofp-tracker/flights.json'}})();
+const dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+
+/*CORE*/
+const C2={K:'United States',C:'Canada',Y:'Australia',
+PA:'United States',PH:'United States',PG:'Guam',PK:'Marshall Islands',PT:'Micronesia',
+MM:'Mexico',MU:'Cuba',MK:'Jamaica',MD:'Dominican Republic',MP:'Panama',MR:'Costa Rica',MY:'Bahamas',TX:'Bermuda',TJ:'Puerto Rico',TN:'Netherlands Antilles',TF:'French Antilles',TB:'Barbados',
+SB:'Brazil',SD:'Brazil',SN:'Brazil',SW:'Brazil',SA:'Argentina',SC:'Chile',SK:'Colombia',SE:'Ecuador',SP:'Peru',SU:'Uruguay',SV:'Venezuela',SL:'Bolivia',SG:'Paraguay',
+EG:'United Kingdom',EI:'Ireland',LF:'France',ED:'Germany',ET:'Germany',LI:'Italy',LE:'Spain',GC:'Spain',LP:'Portugal',EH:'Netherlands',EB:'Belgium',EL:'Luxembourg',LS:'Switzerland',LO:'Austria',EK:'Denmark',EN:'Norway',ES:'Sweden',EF:'Finland',EE:'Estonia',EV:'Latvia',EY:'Lithuania',EP:'Poland',LK:'Czechia',LZ:'Slovakia',LH:'Hungary',LJ:'Slovenia',LD:'Croatia',LY:'Serbia',LQ:'Bosnia',LW:'North Macedonia',LA:'Albania',LB:'Bulgaria',LR:'Romania',LG:'Greece',LC:'Cyprus',LM:'Malta',LT:'Turkey',BI:'Iceland',BG:'Greenland',UK:'Ukraine',UM:'Belarus',
+LL:'Israel',OJ:'Jordan',OL:'Lebanon',OS:'Syria',OR:'Iraq',OI:'Iran',OE:'Saudi Arabia',OM:'United Arab Emirates',OT:'Qatar',OB:'Bahrain',OK:'Kuwait',OO:'Oman',OY:'Yemen',OP:'Pakistan',OA:'Afghanistan',
+VI:'India',VA:'India',VO:'India',VE:'India',VR:'Maldives',VC:'Sri Lanka',VN:'Nepal',VG:'Bangladesh',VQ:'Bhutan',VT:'Thailand',VV:'Vietnam',VL:'Laos',VD:'Cambodia',VY:'Myanmar',VH:'Hong Kong',VM:'Macau',
+WS:'Singapore',WM:'Malaysia',WB:'Malaysia',WI:'Indonesia',WA:'Indonesia',WR:'Indonesia',WQ:'Indonesia',WP:'Timor-Leste',RP:'Philippines',
+RJ:'Japan',RO:'Japan',RK:'South Korea',RC:'Taiwan',Z:'China',ZK:'North Korea',ZM:'Mongolia',
+UA:'Kazakhstan',UB:'Azerbaijan',UG:'Georgia',UD:'Armenia',UT:'Uzbekistan',UC:'Kyrgyzstan',U:'Russia',
+NZ:'New Zealand',NF:'Fiji',NT:'French Polynesia',NW:'New Caledonia',NS:'Samoa',NC:'Cook Islands',NV:'Vanuatu',NG:'Kiribati',AY:'Papua New Guinea',AG:'Solomon Islands',
+FA:'South Africa',FM:'Madagascar',FI:'Mauritius',FS:'Seychelles',FY:'Namibia',FB:'Botswana',FV:'Zimbabwe',FL:'Zambia',FQ:'Mozambique',FN:'Angola',HK:'Kenya',HT:'Tanzania',HU:'Uganda',HA:'Ethiopia',HE:'Egypt',HL:'Libya',HS:'Sudan',DN:'Nigeria',DG:'Ghana',DI:'Ivory Coast',GO:'Senegal',GM:'Morocco',DA:'Algeria',DT:'Tunisia',GV:'Cape Verde'};
+const SPECIAL={FMEE:'Réunion',FMEP:'Réunion',NZFX:'Antarctica',NZSP:'Antarctica',NZWD:'Antarctica',BIKF:'Iceland',WBSB:'Brunei',FMCH:'Comoros',FMCZ:'Mayotte'};
+function country(icao){icao=String(icao||'').toUpperCase();if(SPECIAL[icao])return SPECIAL[icao];return C2[icao.slice(0,2)]||C2[icao[0]]||icao.slice(0,2)}
+function continent(icao){icao=String(icao||'').toUpperCase();const c=country(icao),a=icao[0],b=icao.slice(0,2);
+  if(c==='Antarctica')return 'Antarctica';
+  if(['UK','UM','UU','UL','UW','UR'].includes(b))return 'Europe';
+  if(b==='BG')return 'North America';if(b==='PH'||['PG','PK','PT'].includes(b))return 'Oceania';
+  if(b==='LL')return 'Asia';if(b==='GC')return 'Africa';
+  return {K:'North America',C:'North America',M:'North America',T:'North America',P:'North America',S:'South America',E:'Europe',L:'Europe',B:'Europe',O:'Asia',V:'Asia',W:'Asia',R:'Asia',Z:'Asia',U:'Asia',Y:'Oceania',N:'Oceania',A:'Oceania',F:'Africa',H:'Africa',D:'Africa',G:'Africa'}[a]||'Other'}
+
+function wx(metar){
+  if(!metar)return null;
+  const s=' '+String(metar).replace(/\s+RMK\s.*$/,'')+' ',o={raw:metar};
+  let m=s.match(/\s(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)\s/);
+  if(m){const k=m[4]==='MPS'?1.944:1;o.wind=Math.round(+m[2]*k);o.gust=m[3]?Math.round(+m[3]*k):0}
+  let vis=null;
+  if(/\sCAVOK\s/.test(s))vis=10000;
+  else if((m=s.match(/\s(M?)(\d+)\s(\d)\/(\d)SM\s/)))vis=(+m[2]+m[3]/m[4])*1609;
+  else if((m=s.match(/\s(M?)(\d)\/(\d{1,2})SM\s/)))vis=(m[2]/m[3])*1609;
+  else if((m=s.match(/\s(M?)(\d{1,2})SM\s/)))vis=+m[2]*1609;
+  else if((m=s.match(/\s(\d{4})(?:NDV)?\s/)))vis=m[1]==='9999'?10000:+m[1];
+  o.vis=vis;
+  let ceil=null;const re=/\s(BKN|OVC|VV)(\d{3})/g;while((m=re.exec(s))){const h=+m[2]*100;if(ceil===null||h<ceil)ceil=h}
+  if(/\sCAVOK\s/.test(s)||/\s(CLR|SKC|NSC|NCD)\s/.test(s))ceil=ceil===null?99999:ceil;
+  o.ceil=ceil===null?99999:ceil;
+  const wxs=s.match(/\s[-+]?(VC)?(MI|BC|PR|DR|BL|SH|TS|FZ)?(DZ|RA|SN|SG|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|SQ|FC|SS|DS)+\s/g)||[];
+  const w=wxs.join(' ');
+  o.ts=/TS/.test(w.replace(/VCTS/,'TS'))||/\d{3}CB/.test(s);
+  o.precip=/(DZ|RA|SN|SG|PL|GR|GS)/.test(w.replace(/VC\w+/g,''));
+  o.snow=/(SN|SG|PL|FZ)/.test(w.replace(/VC\w+/g,''))||/\sFZ/.test(s);
+  o.fog=/(FG|BR)/.test(w.replace(/VC\w+/g,''));
+  const vm=vis===null?99999:vis;
+  o.cat=(o.ceil<500||vm<1600)?'LIFR':(o.ceil<1000||vm<4800)?'IFR':(o.ceil<=3000||vm<8000)?'MVFR':'VFR';
+  o.lowvis=vis!==null&&vis<5000;o.lowceil=o.ceil<1000;o.windy=(o.wind||0)>=20||(o.gust||0)>=25;
+  o.bad=o.cat==='IFR'||o.cat==='LIFR'||o.precip||o.ts||o.windy;
+  o.score=({LIFR:40,IFR:25,MVFR:10,VFR:0})[o.cat]+(o.ts?20:0)+(o.snow?12:0)+(o.precip?8:0)+(o.windy?8:0)+(o.gust||0)/5;
+  return o;
+}
+
+function stats(data){
+  const done=data.filter(f=>f&&f.status!=='crash'&&f.land&&f.air);
+  const sum=(a,k)=>a.reduce((x,f)=>x+(+f[k]||0),0);
+  const apt={},seq=done.slice().sort((a,b)=>a.air-b.air),vis_=a=>{if(a)apt[a]=(apt[a]||0)+1};
+  seq.forEach((f,i)=>{if(i===0||seq[i-1].dest!==f.orig)vis_(f.orig);vis_(f.dest)});
+  const ctr={};Object.keys(apt).forEach(a=>{const c=country(a);ctr[c]=(ctr[c]||0)+apt[a]});
+  const cont=new Set(Object.keys(apt).map(continent));
+  const byM={};done.forEach(f=>{const d=new Date(f.air),k=d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1);(byM[k]=byM[k]||[]).push(f)});
+  const months=Object.keys(byM).sort().map(k=>{const a=byM[k];return{k,n:a.length,sec:sum(a,'real'),nm:sum(a,'nm'),avg:a.reduce((x,f)=>x+((+f.real||0)-(+f.plan||0)),0)/a.length/60,longest:a.reduce((b,f)=>!b||f.real>b.real?f:b,null)}});
+  const deltas=done.map(f=>((+f.real||0)-(+f.plan||0))/60);
+  const by=(k,dir)=>done.reduce((b,f)=>{const v=k(f);return b===null||(dir>0?v>k(b):v<k(b))?f:b},null);
+  const dl=f=>((+f.real||0)-(+f.plan||0))/60;
+  const ac={};done.forEach(f=>{const t=f.ac||'?';ac[t]=ac[t]||{n:0,sec:0};ac[t].n++;ac[t].sec+=+f.real||0});
+  const w=done.map(f=>({f,w:wx(f.metar)})).filter(x=>x.w);
+  return{done,flights:done.length,sec:sum(done,'real'),nm:sum(done,'nm'),apt,ctr,cont:[...cont],months,deltas,
+    avgDelta:deltas.length?deltas.reduce((a,b)=>a+b,0)/deltas.length:0,
+    early:deltas.filter(d=>d<-2).length,ontime:deltas.filter(d=>d>=-2&&d<=2).length,late:deltas.filter(d=>d>2).length,
+    rec:{longT:by(f=>+f.real||0,1),longD:by(f=>+f.nm||0,1),late:by(dl,1),early:by(dl,-1)},ac,w};
+}
+/*END*/
+
+function render(data){
+  const S=stats(data),n=S.flights;
+  $('tn').textContent=n;$('th').textContent=dur(S.sec);$('tm').textContent=fmt(S.nm);
+  $('ta').textContent=Object.keys(S.apt).length;$('tc').textContent=Object.keys(S.ctr).length;$('tk').textContent=S.cont.length;
+  if(!n){$('st').textContent='No flights in the Logbook yet.';return}
+  const crashes=data.length-n;
+  $('st').textContent=n+' completed flights'+(crashes?' ('+crashes+' aborted excluded)':'')+'. Updates by itself whenever a flight is saved to the Logbook.';
+  const mx=Math.max(...S.months.map(m=>m.sec),1),ml=k=>{const[y,m]=k.split('-');return MON[+m-1]+' '+y};
+  $('months').innerHTML=S.months.map(m=>`<div class="mrow"><div class="lab">${ml(m.k)}</div><div class="track"><div class="bar" style="width:${(m.sec/mx*100).toFixed(1)}%"></div></div><div class="val"><b>${dur(m.sec)}</b> · ${m.n} flight${m.n>1?'s':''} · ${fmt(m.nm)} NM</div></div>`).join('');
+  const sg=v=>(v>0?'+':v<0?'−':'')+Math.abs(Math.round(v))+' min',cl=v=>v>2?'up':v<-2?'dn':'';
+  $('mt').innerHTML=S.months.slice().reverse().map(m=>`<tr><td>${ml(m.k)}</td><td class="n">${m.n}</td><td class="n">${dur(m.sec)}</td><td class="n">${fmt(m.nm)}</td><td class="n ${cl(m.avg)}">${sg(m.avg)}</td><td class="n">${esc(m.longest.orig)}–${esc(m.longest.dest)} ${dur(m.longest.real)}</td></tr>`).join('')
+    +(S.months.length>1?`<tr><td><b>Total</b></td><td class="n"><b>${n}</b></td><td class="n"><b>${dur(S.sec)}</b></td><td class="n"><b>${fmt(S.nm)}</b></td><td class="n ${cl(S.avgDelta)}"><b>${sg(S.avgDelta)}</b></td><td></td></tr>`:'');
+  $('pavg').textContent=sg(S.avgDelta);$('pavg').className='big '+cl(S.avgDelta);
+  const P=[['Early (>2 min)',S.early,'var(--grn)'],['On time (±2)',S.ontime,'var(--cy)'],['Late (>2 min)',S.late,'var(--amb)']];
+  $('psplit').innerHTML=P.map(p=>p[1]?`<i style="width:${p[1]/n*100}%;background:${p[2]}"></i>`:'').join('');
+  $('pleg').innerHTML=P.map(p=>`<span><i class="dot" style="background:${p[2]}"></i>${p[0]} <b>${p[1]}</b></span>`).join('');
+  const R=S.rec,rt=f=>esc(f.orig)+'–'+esc(f.dest)+' · '+esc(f.date);
+  $('recs').innerHTML=[
+    ['Longest by time',dur(R.longT.real)+' · '+rt(R.longT)],
+    ['Longest by distance',fmt(R.longD.nm)+' NM · '+rt(R.longD)],
+    ['Most delayed',sg(((+R.late.real)-(+R.late.plan))/60)+' · '+rt(R.late)],
+    ['Most ahead of plan',sg(((+R.early.real)-(+R.early.plan))/60)+' · '+rt(R.early)]
+  ].map(r=>`<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
+  const W=S.w,wn=W.length;
+  $('wxnote').textContent=wn?`From the METAR saved at landing (${wn} of ${n} flights).`:'No landing METAR saved yet.';
+  const FC=[['VFR','var(--grn)'],['MVFR','var(--cy)'],['IFR','var(--red)'],['LIFR','var(--mag)']].map(([c,col])=>[c,W.filter(x=>x.w.cat===c).length,col]);
+  $('fcsplit').innerHTML=FC.map(p=>p[1]?`<i style="width:${p[1]/Math.max(wn,1)*100}%;background:${p[2]}"></i>`:'').join('');
+  $('fcleg').innerHTML=FC.map(p=>`<span><i class="dot" style="background:${p[2]}"></i>${p[0]} <b>${p[1]}</b></span>`).join('');
+  const cnt=k=>W.filter(x=>x.w[k]).length;
+  $('wx').innerHTML=[['Bad weather arrivals',cnt('bad')],['Low visibility (<5 km)',cnt('lowvis')],['Low ceiling (<1000 ft)',cnt('lowceil')],['Rain, snow or drizzle',cnt('precip')],['Snow or freezing',cnt('snow')],['Strong wind or gusts',cnt('windy')]]
+    .map(r=>`<div class="r"><span>${r[0]}</span><b>${r[1]}<small style="font-size:15px;color:var(--dim);font-weight:500"> / ${wn}</small></b></div>`).join('');
+  $('worst').innerHTML=W.slice().sort((a,b)=>b.w.score-a.w.score).slice(0,5).filter(x=>x.w.score>0)
+    .map(x=>`<tr><td>${esc(x.f.date)}</td><td>${esc(x.f.dest)}</td><td>${x.w.cat}</td><td style="white-space:normal;font:13px/1.4 ui-monospace,Consolas,monospace;color:var(--dim)">${esc(x.f.metar)}</td></tr>`).join('')||'<tr><td colspan="4" style="color:var(--dim)">No bad weather arrivals yet.</td></tr>';
+  $('apts').innerHTML=Object.entries(S.apt).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([a,c])=>`<span class="chip" title="${esc(country(a))}">${esc(a)}<b>${c}</b></span>`).join('');
+  $('ctry').innerHTML=Object.entries(S.ctr).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([c,v])=>`<span class="chip">${esc(c)}<b>${v}</b></span>`).join('');
+  $('actype').innerHTML=Object.entries(S.ac).sort((a,b)=>b[1].sec-a[1].sec).map(([t,v])=>`<div><span>${esc(t)}</span><b>${v.n} flight${v.n>1?'s':''} · ${dur(v.sec)}</b></div>`).join('');
+}
+
+async function getData(){
+  try{const r=await fetch('https://api.github.com/repos/'+GH.o+'/'+GH.r+'/contents/'+GH.p+'?_='+Date.now(),{cache:'no-store'});
+    if(r.ok){const j=await r.json();return JSON.parse(dec(j.content))}
+    if(r.status===404)return[];}catch(e){}
+  const r=await fetch('flights.json?_='+Date.now(),{cache:'no-store'});
+  if(r.status===404)return[];if(!r.ok)throw new Error('HTTP '+r.status);return r.json();
+}
+getData().then(d=>render(Array.isArray(d)?d:[])).catch(e=>{$('st').textContent='Error loading the Logbook: '+e.message});
+}
+</script>
+</body>
+</html>

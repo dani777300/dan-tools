@@ -26,7 +26,7 @@ header h1{margin:0;font:700 22px/1.1 "Inter Tight",sans-serif;letter-spacing:.2p
 #sub{color:var(--dim);font-size:14px}
 #badge{margin-left:auto;font:700 13px "Inter Tight";padding:4px 10px;border-radius:99px;background:#1c2b3c;color:var(--cy);white-space:nowrap}
 #badge.pv{background:var(--amb);color:#111}
-#hl{margin-left:auto;color:var(--cy);font-weight:600;text-decoration:none;padding:8px 4px}#hl+#badge{margin-left:0}
+#hl{margin-left:auto;color:var(--cy);font-weight:600;text-decoration:none;padding:8px 4px}#hs{color:var(--cy);font-weight:600;text-decoration:none;padding:8px 4px}#hs+#badge{margin-left:0}
 main{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:calc(100vh - 58px);min-height:520px}
 #map{background:#06090d;height:100%}
 aside{overflow-y:auto;border-left:1px solid var(--line);background:var(--panel);padding:14px}
@@ -56,6 +56,7 @@ legend{color:var(--dim);font-size:13px;padding:0 6px}
   <h1 id="ttl">OFP Tracker</h1>
   <div id="sub">Estimated position from the latest SimBrief OFP</div>
   <a id="hl" href="storico.html">Logbook</a>
+  <a id="hs" href="stats.html">Stats</a>
   <div id="badge">—</div>
 </header>
 <main>
@@ -258,7 +259,8 @@ function draw(){
   map.fitBounds(plan.getBounds(),{padding:[30,30]});
   $('sl').max=Math.round(T);
 }
-const ofpFn=()=>{const g=ofp&&ofp.general||{};return (g.icao_airline||'')+(g.flight_number||'')};
+const sv=v=>typeof v==='string'||typeof v==='number'?String(v).trim():'';
+const ofpFn=()=>{const g=ofp&&ofp.general||{};return sv(g.icao_airline)+sv(g.flight_number)};
 const curFn=()=>st&&st.fn||ofpFn();
 function setTtl(){if(!ofp)return;$('ttl').textContent=curFn()+'  '+(ofp.origin||{}).icao_code+' → '+(ofp.destination||{}).icao_code}
 function fill(){
