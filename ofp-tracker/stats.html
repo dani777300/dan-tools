@@ -90,6 +90,19 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .rec span{color:var(--dim)}
 .rec b{font-weight:600;text-align:right}
 </style>
+<style>
+.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;height:200px;padding-top:24px}
+.wk .c{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+.wk .v{font:700 16px "Inter Tight";font-variant-numeric:tabular-nums;white-space:nowrap}
+.wk .col{width:min(56px,100%);background:linear-gradient(0deg,#9b3d96,var(--mag));border-radius:6px 6px 0 0;min-height:2px}
+.wk .col.z{background:var(--line)}
+.wk .d{font-weight:600}
+.wk .s{font-size:12px;color:var(--dim);white-space:nowrap}
+</style>
+  <h2>Average week</h2>
+  <p class="note" id="wknote">Average flights per day of the week since the first flight in the Logbook.</p>
+  <div class="card"><div class="wk" id="wk"></div></div>
+
   <h2>Punctuality & records</h2>
   <div class="grid2">
     <div class="card">
@@ -196,6 +209,8 @@ function wx(metar){
   return o;
 }
 
+const now=()=>Date.now();
+function romeOff(ms){const d=new Date(ms),y=d.getUTCFullYear(),ls=m=>{const x=new Date(Date.UTC(y,m+1,0,1));x.setUTCDate(x.getUTCDate()-x.getUTCDay());return x.getTime()};return ms>=ls(2)&&ms<ls(9)?2:1}
 function stats(data){
   const done=data.filter(f=>f&&f.status!=='crash'&&f.land&&f.air);
   const sum=(a,k)=>a.reduce((x,f)=>x+(+f[k]||0),0);
@@ -210,7 +225,15 @@ function stats(data){
   const dl=f=>((+f.real||0)-(+f.plan||0))/60;
   const ac={};done.forEach(f=>{const t=f.ac||'?';ac[t]=ac[t]||{n:0,sec:0};ac[t].n++;ac[t].sec+=+f.real||0});
   const w=done.map(f=>({f,w:wx(f.metar)})).filter(x=>x.w);
-  return{done,flights:done.length,sec:sum(done,'real'),nm:sum(done,'nm'),apt,ctr,cont:[...cont],months,deltas,
+  const WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],wdOf=ms=>{const d=new Date(ms+3600e3*romeOff(ms));return(d.getUTCDay()+6)%7};
+  const dayN=ms=>{const d=new Date(ms+3600e3*romeOff(ms));return Math.floor(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())/864e5)};
+  const wk=WD.map(l=>({l,n:0,sec:0,occ:0}));
+  if(done.length){done.forEach(f=>{const w=wk[wdOf(f.air)];w.n++;w.sec+=+f.real||0});
+    const d0=Math.min(...done.map(f=>dayN(f.air))),d1=Math.max(dayN(now()),...done.map(f=>dayN(f.air)));
+    for(let d=d0;d<=d1;d++)wk[(new Date(d*864e5).getUTCDay()+6)%7].occ++;
+    wk.forEach(w=>{w.avg=w.occ?w.n/w.occ:0});}
+  const weeks=done.length?wk.reduce((a,w)=>a+w.occ,0)/7:0;
+  return{wk,weeks,done,flights:done.length,sec:sum(done,'real'),nm:sum(done,'nm'),apt,ctr,cont:[...cont],months,deltas,
     avgDelta:deltas.length?deltas.reduce((a,b)=>a+b,0)/deltas.length:0,
     early:deltas.filter(d=>d<-2).length,ontime:deltas.filter(d=>d>=-2&&d<=2).length,late:deltas.filter(d=>d>2).length,
     rec:{longT:by(f=>+f.real||0,1),longD:by(f=>+f.nm||0,1),late:by(dl,1),early:by(dl,-1)},ac,w};
@@ -222,10 +245,13 @@ function render(data){
   $('tn').textContent=n;$('th').textContent=dur(S.sec);$('tm').textContent=fmt(S.nm);
   $('ta').textContent=Object.keys(S.apt).length;$('tc').textContent=Object.keys(S.ctr).length;$('tk').textContent=S.cont.length;
   if(!n){$('st').textContent='No flights in the Logbook yet.';return}
-  const crashes=data.length-n;
-  $('st').textContent=n+' completed flights'+(crashes?' ('+crashes+' aborted excluded)':'')+'. Updates by itself whenever a flight is saved to the Logbook.';
+  $('st').hidden=true;
   const mx=Math.max(...S.months.map(m=>m.sec),1),ml=k=>{const[y,m]=k.split('-');return MON[+m-1]+' '+y};
   $('months').innerHTML=S.months.map(m=>`<div class="mrow"><div class="lab">${ml(m.k)}</div><div class="track"><div class="bar" style="width:${(m.sec/mx*100).toFixed(1)}%"></div></div><div class="val"><b>${dur(m.sec)}</b> · ${m.n} flight${m.n>1?'s':''} · ${fmt(m.nm)} NM</div></div>`).join('');
+  const wm=Math.max(...S.wk.map(w=>w.avg),0.01),f2=v=>v.toFixed(2).replace(/\.?0+$/,'')||'0';
+  $('wk').innerHTML=S.wk.map(w=>`<div class="c" title="${w.n} flight${w.n===1?'':'s'} on ${w.occ} ${w.l}s · ${dur(w.sec)}"><div class="v">${f2(w.avg)}</div><div class="col${w.n?'':' z'}" style="height:${(w.avg/wm*100).toFixed(1)}%"></div><div class="d">${w.l}</div><div class="s">${w.n} / ${w.occ}</div></div>`).join('');
+  const wtot=S.weeks?n/S.weeks:0;
+  $('wknote').textContent=`Average flights per day of the week (Rome time, by takeoff) over the ${S.weeks.toFixed(1).replace(/\.0$/,'')} weeks since the first flight in the Logbook: ${f2(wtot)} flights a week in total. Under each day: flights / how many of that day have passed.`;
   const sg=v=>(v>0?'+':v<0?'−':'')+Math.abs(Math.round(v))+' min',cl=v=>v>2?'up':v<-2?'dn':'';
   $('mt').innerHTML=S.months.slice().reverse().map(m=>`<tr><td>${ml(m.k)}</td><td class="n">${m.n}</td><td class="n">${dur(m.sec)}</td><td class="n">${fmt(m.nm)}</td><td class="n ${cl(m.avg)}">${sg(m.avg)}</td><td class="n">${esc(m.longest.orig)}–${esc(m.longest.dest)} ${dur(m.longest.real)}</td></tr>`).join('')
     +(S.months.length>1?`<tr><td><b>Total</b></td><td class="n"><b>${n}</b></td><td class="n"><b>${dur(S.sec)}</b></td><td class="n"><b>${fmt(S.nm)}</b></td><td class="n ${cl(S.avgDelta)}"><b>${sg(S.avgDelta)}</b></td><td></td></tr>`:'');

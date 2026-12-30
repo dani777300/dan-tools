@@ -28,7 +28,7 @@ header a{margin-left:auto;font-weight:600;text-decoration:none;padding:8px 4px}
 .r b{display:block;font:700 28px/1.1 "Inter Tight";color:var(--cy);white-space:nowrap}
 .r span{font-size:13px;color:var(--dim)}
 @media(max-width:600px){.tot{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#map{height:min(60vh,560px);min-height:320px;background:#06090d;border-block:1px solid var(--line)}
+#map{height:clamp(240px,56vw,86vh);background:#06090d;border-block:1px solid var(--line)}
 .lbl{background:none;border:0;box-shadow:none;color:var(--ink);font:600 11px Inter;text-shadow:0 0 3px #000,0 0 3px #000}
 .leaflet-tooltip.lbl::before{display:none}
 </style>
@@ -76,10 +76,23 @@ const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const GH=(()=>{const m=location.hostname.match(/^([^.]+)\.github\.io$/i),seg=location.pathname.split('/').filter(Boolean);return{o:m?m[1]:'dani777300',r:m&&seg[0]?seg[0]:'dan-tools',p:'ofp-tracker/flights.json'}})();
 const dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
 
-const map=L.map('map').setView([30,40],2);
+// One flat world, -180..180: routes are wrapped and split at the antimeridian, no repeated copies.
+const map=L.map('map',{zoomSnap:0.05,zoomDelta:0.5,worldCopyJump:false,maxBounds:[[-85,-180],[85,180]],maxBoundsViscosity:1});
 const esri='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_';
-L.tileLayer(esri+'Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'Tiles © Esri'}).addTo(map);
-L.tileLayer(esri+'Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:16}).addTo(map);
+L.tileLayer(esri+'Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,noWrap:true,attribution:'Tiles © Esri'}).addTo(map);
+L.tileLayer(esri+'Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,noWrap:true}).addTo(map);
+let latR=[-40,72];
+const fitWorld=()=>{const B=L.latLngBounds([[latR[0],-180],[latR[1],180]]);map.setMinZoom(0);const z=Math.floor(map.getBoundsZoom(B,false)*20)/20;map.setMinZoom(z);map.fitBounds(B,{padding:[0,0],animate:false})};
+fitWorld();addEventListener('resize',()=>{if(sel<0)fitWorld()});
+const nl=x=>((x+180)%360+360)%360-180;
+function wrapRoute(r){const segs=[];let cur=[];
+  r.forEach((p,i)=>{const lat=+p[0],lon=nl(+p[1]);
+    if(cur.length){const [la0,lo0]=cur[cur.length-1];
+      if(Math.abs(lon-lo0)>180){const e=lon<lo0?180:-180,d=(lon+(e===180?360:-360))-lo0,t=d?(e-lo0)/d:0,lm=la0+(lat-la0)*t;
+        cur.push([lm,e]);segs.push(cur);cur=[[lm,-e]]}}
+    cur.push([lat,lon])});
+  if(cur.length)segs.push(cur);return segs}
+const wpt=p=>[+p[0],nl(+p[1])];
 let lines=[],sel=-1,data=[];
 
 async function getData(){
@@ -97,19 +110,18 @@ function pick(i){
   sel=sel===i?-1:i;
   lines.forEach((l,k)=>{l.setStyle(style(k));if(k===sel)l.bringToFront()});
   document.querySelectorAll('#tb tr').forEach(tr=>tr.classList.toggle('on',+tr.dataset.i===sel));
-  const b=sel<0?L.featureGroup(lines).getBounds():lines[sel].getBounds();
-  if(b.isValid())map.fitBounds(b,{padding:[30,30]});
+  if(sel<0)fitWorld();else{const b=lines[sel].getBounds();if(b.isValid())map.fitBounds(b,{padding:[30,30]})}
   if(sel>=0)$('map').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 
 function render(){
   const done=data.filter(f=>!isC(f)),nc=data.length-done.length;
   const n=done.length,hrs=done.reduce((a,f)=>a+(+f.real||0),0),nm=done.reduce((a,f)=>a+(+f.nm||0),0);
-  const apt={};done.forEach(f=>{const r=f.route||[];if(r.length){apt[f.orig]=r[0];apt[f.dest]=r[r.length-1]}});
-  data.forEach(f=>{const r=f.route||[];if(isC(f)&&r.length&&!apt[f.orig])apt[f.orig]=r[0]});
+  const apt={};done.forEach(f=>{const r=f.route||[];if(r.length){apt[f.orig]=wpt(r[0]);apt[f.dest]=wpt(r[r.length-1])}});
+  data.forEach(f=>{const r=f.route||[];if(isC(f)&&r.length&&!apt[f.orig])apt[f.orig]=wpt(r[0])});
   $('tn').textContent=n;$('th').textContent=dur(hrs);$('tm').textContent=nm.toLocaleString('en-US');$('ta').textContent=Object.keys(apt).length;
-  lines=data.map((f,i)=>L.polyline(f.route||[],style(i)).addTo(map).on('click',()=>pick(i)).bindTooltip(String(f.orig)+' → '+String(f.dest)+' · '+String(f.date)+(isC(f)?' · aborted':'')));
-  data.forEach(f=>{const r=f.route||[];if(isC(f)&&r.length)L.circleMarker(r[r.length-1],{radius:5,color:'#ffb84d',weight:2,fillColor:'#0a0f16',fillOpacity:1}).addTo(map).bindTooltip('Aborted '+hz(f.crash)+' · '+String(f.orig)+' → '+String(f.dest))});
+  lines=data.map((f,i)=>L.polyline(wrapRoute(f.route||[]),style(i)).addTo(map).on('click',()=>pick(i)).bindTooltip(String(f.orig)+' → '+String(f.dest)+' · '+String(f.date)+(isC(f)?' · aborted':'')));
+  data.forEach(f=>{const r=f.route||[];if(isC(f)&&r.length)L.circleMarker(wpt(r[r.length-1]),{radius:5,color:'#ffb84d',weight:2,fillColor:'#0a0f16',fillOpacity:1}).addTo(map).bindTooltip('Aborted '+hz(f.crash)+' · '+String(f.orig)+' → '+String(f.dest))});
   Object.entries(apt).forEach(([k,ll])=>L.circleMarker(ll,{radius:4,color:'#fff',weight:1.5,fillOpacity:1}).addTo(map).bindTooltip(k,{permanent:true,className:'lbl',direction:'right',offset:[5,0]}));
   const rows=data.map((f,i)=>({f,i})).sort((a,b)=>b.f.air-a.f.air);
   $('tb').innerHTML=rows.map(({f,i})=>{if(isC(f)){const wp=f.wx_plan?`<br><b>At planning</b>: ${esc(f.wx_plan)}`:'';
@@ -120,7 +132,9 @@ function render(){
     return `<tr class="f" data-i="${i}" tabindex="0"><td data-l="Date">${esc(f.date)}</td><td data-l="Flight">${esc(f.fn)}</td><td data-l="Route">${esc(f.orig)} → ${esc(f.dest)}</td><td data-l="Aircraft">${esc(f.ac)}</td><td class="n" data-l="Actual">${dur(+f.real||0)} <span style="color:var(--dim)">${hz(f.air)}–${hz(f.land)}</span></td><td class="n" data-l="Plan">${dur(+f.plan||0)}</td><td class="n ${dm>0?'up':dm<0?'dn':''}" data-l="Δ">${dm>0?'+':''}${dm} min</td><td class="n" data-l="NM">${esc(f.nm)}</td></tr><tr class="mx" data-i="${i}"><td colspan="8" data-l="METAR">${wl}${wp}</td></tr>`}).join('');
   $('tb').querySelectorAll('tr').forEach(tr=>{tr.onclick=()=>pick(+tr.dataset.i);tr.onkeydown=e=>{if(e.key==='Enter')pick(+tr.dataset.i)}});
   $('st').textContent=data.length?(nc?'Aborted flights (amber): '+nc+', excluded from the totals. ':'')+'Tap a flight to highlight its route, tap it again to go back to the full view.':'No flights yet. In the tracker, after landing, tap "Save to Logbook".';
-  if(data.length){const b=L.featureGroup(lines).getBounds();if(b.isValid())map.fitBounds(b,{padding:[30,30]})}
+  const la=data.flatMap(f=>(f.route||[]).map(p=>+p[0])).filter(Number.isFinite);
+  if(la.length)latR=[Math.max(Math.min(...la)-8,-80),Math.min(Math.max(...la)+3,80)];
+  fitWorld();
 }
 
 getData().then(d=>{data=Array.isArray(d)?d:[];render()}).catch(e=>{$('st').textContent='Error loading the Logbook: '+e.message});
