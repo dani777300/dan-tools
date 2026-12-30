@@ -143,6 +143,21 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     <tbody id="worst"></tbody>
   </table></div>
 
+<style>
+.alrow{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 15em;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.alrow:last-child{border-bottom:0}
+.alrow .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alrow .nm small{color:var(--dim);font-weight:400;margin-left:6px}
+.alrow .track{height:14px;background:var(--bg);border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.alrow .bar{height:100%;background:linear-gradient(90deg,#1f7f8f,var(--cy))}
+.alrow .val{white-space:nowrap;color:var(--dim);font-variant-numeric:tabular-nums;text-align:right}
+.alrow .val b{color:var(--ink);font-weight:600}
+@media(max-width:600px){.alrow{grid-template-columns:minmax(0,1fr) auto}.alrow .track{grid-column:1/-1;grid-row:2}.alrow .val i{display:none}}
+</style>
+  <h2>Airlines</h2>
+  <p class="note">From the callsign of each flight.</p>
+  <div class="card" id="als"></div>
+
   <h2>Airports & aircraft</h2>
   <div class="grid2">
     <div class="card"><h3>Most visited airports</h3><p class="note">Visits: landings, plus the departure airport when a flight does not start where the previous one ended.</p><div class="chips" id="apts"></div></div>
@@ -214,6 +229,8 @@ function wx(metar){
 
 const now=()=>Date.now();
 function romeOff(ms){const d=new Date(ms),y=d.getUTCFullYear(),ls=m=>{const x=new Date(Date.UTC(y,m+1,0,1));x.setUTCDate(x.getUTCDate()-x.getUTCDay());return x.getTime()};return ms>=ls(2)&&ms<ls(9)?2:1}
+const AL={AAL:'American Airlines',UAL:'United Airlines',DAL:'Delta Air Lines',ACA:'Air Canada',WJA:'WestJet',ASA:'Alaska Airlines',HAL:'Hawaiian Airlines',FDX:'FedEx',UPS:'UPS',GTI:'Atlas Air',ABX:'ABX Air',KAL:'Korean Air',AAR:'Asiana Airlines',ANA:'All Nippon Airways',JAL:'Japan Airlines',CPA:'Cathay Pacific',CRK:'Hong Kong Airlines',EVA:'EVA Air',CAL:'China Airlines',SJX:'Starlux',CCA:'Air China',CES:'China Eastern',CSN:'China Southern',CHH:'Hainan Airlines',SIA:'Singapore Airlines',SQC:'Singapore Airlines Cargo',MAS:'Malaysia Airlines',THA:'Thai Airways',GIA:'Garuda Indonesia',PAL:'Philippine Airlines',VJC:'VietJet',HVN:'Vietnam Airlines',AIC:'Air India',QFA:'Qantas',VOZ:'Virgin Australia',ANZ:'Air New Zealand',FJI:'Fiji Airways',UAE:'Emirates',QTR:'Qatar Airways',ETD:'Etihad',SVA:'Saudia',GFA:'Gulf Air',KAC:'Kuwait Airways',OMA:'Oman Air',ELY:'El Al',THY:'Turkish Airlines',PIA:'PIA',BAW:'British Airways',VIR:'Virgin Atlantic',AFR:'Air France',KLM:'KLM',DLH:'Lufthansa',GEC:'Lufthansa Cargo',SWR:'Swiss',AUA:'Austrian',ITY:'ITA Airways',AZA:'Alitalia',NOS:'Neos',IBE:'Iberia',TAP:'TAP Air Portugal',SAS:'SAS',FIN:'Finnair',ICE:'Icelandair',AFL:'Aeroflot',CLX:'Cargolux',AZG:'Silk Way West',TAM:'LATAM Brasil',LAN:'LATAM',GLO:'Gol',AZU:'Azul',ARG:'Aerolíneas Argentinas',AVA:'Avianca',CMP:'Copa Airlines',AMX:'Aeroméxico',ETH:'Ethiopian Airlines',KQA:'Kenya Airways',SAA:'South African Airways',MSR:'EgyptAir',RAM:'Royal Air Maroc',MAU:'Air Mauritius',REU:'Air Austral',CRL:'Corsair',THT:'Air Tahiti Nui',ACI:'Aircalin',BOX:'AeroLogic',PAC:'Polar Air Cargo',KZR:'Air Astana',UZB:'Uzbekistan Airways',BBC:'Biman',ALK:'SriLankan',AXM:'AirAsia',XAX:'AirAsia X',JST:'Jetstar',SCO:'Scoot',CQH:'Spring Airlines',RBA:'Royal Brunei',MDA:'Mandarin Airlines',TTW:'Tigerair Taiwan'};
+function airline(fn){const m=String(fn||'').toUpperCase().match(/^([A-Z]{3})\d/);return m?{code:m[1],name:AL[m[1]]||m[1]}:{code:'?',name:'Unknown'}}
 function stats(data){
   const done=data.filter(f=>f&&f.status!=='crash'&&f.land&&f.air);
   const sum=(a,k)=>a.reduce((x,f)=>x+(+f[k]||0),0);
@@ -228,6 +245,7 @@ function stats(data){
   const dl=f=>((+f.real||0)-(+f.plan||0))/60;
   const ac={};done.forEach(f=>{const t=f.ac||'?';ac[t]=ac[t]||{n:0,sec:0};ac[t].n++;ac[t].sec+=+f.real||0});
   const w=done.map(f=>({f,w:wx(f.metar)})).filter(x=>x.w);
+  const al={};done.forEach(f=>{const a=airline(f.fn);al[a.code]=al[a.code]||{name:a.name,n:0,sec:0,nm:0};al[a.code].n++;al[a.code].sec+=+f.real||0;al[a.code].nm+=+f.nm||0});
   const WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],wdOf=ms=>{const d=new Date(ms+3600e3*romeOff(ms));return(d.getUTCDay()+6)%7};
   const dayN=ms=>{const d=new Date(ms+3600e3*romeOff(ms));return Math.floor(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())/864e5)};
   const wk=WD.map(l=>({l,n:0,sec:0,occ:0}));
@@ -239,7 +257,7 @@ function stats(data){
   return{wk,weeks,done,flights:done.length,sec:sum(done,'real'),nm:sum(done,'nm'),apt,ctr,cont:[...cont],months,deltas,
     avgDelta:deltas.length?deltas.reduce((a,b)=>a+b,0)/deltas.length:0,
     early:deltas.filter(d=>d<-2).length,ontime:deltas.filter(d=>d>=-2&&d<=2).length,late:deltas.filter(d=>d>2).length,
-    rec:{longT:by(f=>+f.real||0,1),longD:by(f=>+f.nm||0,1),late:by(dl,1),early:by(dl,-1)},ac,w};
+    al,rec:{longT:by(f=>+f.real||0,1),longD:by(f=>+f.nm||0,1),late:by(dl,1),early:by(dl,-1)},ac,w};
 }
 /*END*/
 
@@ -278,6 +296,8 @@ function render(data){
     .map(r=>`<div class="r"><span>${r[0]}</span><b>${r[1]}<small style="font-size:15px;color:var(--dim);font-weight:500"> / ${wn}</small></b></div>`).join('');
   $('worst').innerHTML=W.slice().sort((a,b)=>b.w.score-a.w.score).slice(0,5).filter(x=>x.w.score>0)
     .map(x=>`<tr><td>${esc(x.f.date)}</td><td>${esc(x.f.dest)}</td><td>${x.w.cat}</td><td style="white-space:normal;font:13px/1.4 ui-monospace,Consolas,monospace;color:var(--dim)">${esc(x.f.metar)}</td></tr>`).join('')||'<tr><td colspan="4" style="color:var(--dim)">No bad weather arrivals yet.</td></tr>';
+  const ALs=Object.entries(S.al).sort((a,b)=>b[1].n-a[1].n||b[1].sec-a[1].sec),alm=Math.max(...ALs.map(x=>x[1].n),1);
+  $('als').innerHTML=ALs.map(([c,v])=>`<div class="alrow"><div class="nm">${esc(v.name)}<small>${esc(c)}</small></div><div class="track"><div class="bar" style="width:${(v.n/alm*100).toFixed(1)}%"></div></div><div class="val"><b>${v.n} flight${v.n>1?'s':''}</b><i style="font-style:normal"> · ${dur(v.sec)}</i> · ${Math.round(v.n/n*100)}%</div></div>`).join('');
   $('apts').innerHTML=Object.entries(S.apt).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([a,c])=>`<span class="chip" title="${esc(country(a))}">${esc(a)}<b>${c}</b></span>`).join('');
   $('ctry').innerHTML=Object.entries(S.ctr).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([c,v])=>`<span class="chip">${esc(c)}<b>${v}</b></span>`).join('');
   $('actype').innerHTML=Object.entries(S.ac).sort((a,b)=>b[1].sec-a[1].sec).map(([t,v])=>`<div><span>${esc(t)}</span><b>${v.n} flight${v.n>1?'s':''} · ${dur(v.sec)}</b></div>`).join('');
