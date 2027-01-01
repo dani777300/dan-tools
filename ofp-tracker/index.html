@@ -180,7 +180,6 @@ function nightPoly(ms){
 }
 const night=L.polygon(nightPoly(Date.now()),{stroke:false,fillColor:'#000',fillOpacity:.4,interactive:false});
 // Global layers, no ground radar needed: ECCC GDPS model (rain/snow) and NOAA geostationary infrared mosaic (clouds)
-const precip=L.tileLayer.wms('https://geo.weather.gc.ca/geomet',{layers:'GDPS_15km_PrecipType-Significant1h',styles:'SIGPRECIPITATIONTYPE',format:'image/png',transparent:true,version:'1.3.0',opacity:.65,maxZoom:16,zIndex:5,attribution:'Rain/snow: ECCC Canada'});
 // Clouds: one global image (same contrast everywhere, no seams), cropped into tiles; grey level becomes transparency
 const CW=20037508.342789,CY=12e6,CPX=4096,CH=Math.round(CPX*CY/CW);let cloudImg=null,cloudSlot=-1;
 const cloudLoad=()=>{const n=wxSlot();if(cloudImg&&cloudSlot===n)return cloudImg;cloudSlot=n;
@@ -190,15 +189,25 @@ const cloudLoad=()=>{const n=wxSlot();if(cloudImg&&cloudSlot===n)return cloudImg
       g.putImageData(q,0,0);ok(cv)}catch(e){cloudImg=null;ko(e)}};
     im.onerror=()=>{cloudImg=null;ko(new Error('clouds'))};
     im.src='https://nowcoast.noaa.gov/geoserver/observations/satellite/ows?service=WMS&version=1.3.0&request=GetMap&layers=global_longwave_imagery_mosaic&styles=&format=image/jpeg&bgcolor=0x000000&crs=EPSG:3857&width='+CPX+'&height='+CH+'&bbox='+[-CW,-CY,CW,CY].join(',')+'&_t='+n})};
-const Clouds=L.GridLayer.extend({createTile(c,done){const cv=document.createElement('canvas');cv.width=cv.height=256;
-  cloudLoad().then(src=>{const n=CPX/2**c.z;cv.getContext('2d').drawImage(src,c.x*n,c.y*n-(CPX-CH)/2,n,n,0,0,256,256);done(null,cv)},e=>done(e,cv));return cv}});
-const clouds=new Clouds({maxZoom:16,zIndex:4,attribution:'Clouds: NOAA GMGSI'});
+// Rain/snow: also one global image (GeoMet tiles come out coarse over the Pacific); 2x upscale + light blur softens the 15 km cells
+const PPX=4096;let precImg=null,precSlot=-1;
+const precLoad=()=>{const n=wxSlot();if(precImg&&precSlot===n)return precImg;precSlot=n;
+  return precImg=new Promise((ok,ko)=>{const im=new Image();im.crossOrigin='anonymous';
+    im.onload=()=>ok(im);im.onerror=()=>{precImg=null;ko(new Error('precip'))};
+    im.src='https://geo.weather.gc.ca/geomet?service=WMS&version=1.3.0&request=GetMap&layers=GDPS_15km_PrecipType-Significant1h&styles=SIGPRECIPITATIONTYPE&format=image/png&transparent=true&crs=EPSG:3857&width='+PPX+'&height='+PPX+'&bbox='+[-CW,-CW,CW,CW].join(',')+'&_t='+n})};
+const GlobalImg=L.GridLayer.extend({createTile(c,done){const cv=document.createElement('canvas');cv.width=cv.height=256;
+  this.options.load().then(src=>{const g=cv.getContext('2d'),n=PPX/2**c.z;this.options.paint(g,src,c.x*n,c.y*n,n);done(null,cv)},e=>done(e,cv));return cv}});
+const precip=new GlobalImg({opacity:.7,maxZoom:16,zIndex:5,attribution:'Rain/snow: ECCC Canada',load:precLoad,
+  paint:(g,src,x,y,n)=>{const r=256/n,m=Math.min(6,Math.max(0,r*.9)),p=3*m/r; // blur grows with zoom; margin p avoids tile seams
+    g.imageSmoothingEnabled=true;if(m>.4&&'filter' in g)g.filter='blur('+m+'px)';g.drawImage(src,x-p,y-p,n+2*p,n+2*p,-3*m,-3*m,256+6*m,256+6*m)}});
+const clouds=new GlobalImg({maxZoom:16,zIndex:4,attribution:'Clouds: NOAA GMGSI',load:cloudLoad,
+  paint:(g,src,x,y,n)=>g.drawImage(src,x,y-(CPX-CH)/2,n,n,0,0,256,256)});
 const wxLeg=L.control({position:'topleft'});
 wxLeg.onAdd=()=>{const d=L.DomUtil.create('div');d.style.cssText='background:#111a24d9;color:#e6edf3;font:600 11px/1.5 Inter,sans-serif;padding:4px 8px;border-radius:6px';
   d.innerHTML=[['#00c8dc','Snow'],['#0cba0c','Rain'],['#eeb000','Rain/snow'],['#ff3b3b','Freezing rain'],['#ff00ff','Ice pellets']].map(a=>'<div style="white-space:nowrap"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;background:'+a[0]+'"></i>'+a[1]+'</div>').join('')+'<div style="color:#8a9bb0">Forecast, not radar</div>';return d};
 const WXT=36e5/2,wxSlot=()=>Math.floor(Date.now()/WXT);let precipT=wxSlot(),cloudsT=precipT;
 function wxRefresh(){const n=wxSlot();
-  if(map.hasLayer(precip)&&n!==precipT){precipT=n;precip.setParams({_t:n})}
+  if(map.hasLayer(precip)&&n!==precipT){precipT=n;precip.redraw()}
   if(map.hasLayer(clouds)&&n!==cloudsT){cloudsT=n;clouds.redraw()}}
 const overlays={'Weather radar':radar,'Rain / snow (global)':precip,'Clouds (global)':clouds,'Day / night':night};
 const mpref=(()=>{let p;try{p=JSON.parse(localStorage.getItem('sbt-map'))}catch(e){}p=p&&typeof p==='object'?p:{b:'Dark',o:[]};const old={'Scura':'Dark','Topografica':'Topographic','Radar meteo':'Weather radar','Giorno / notte':'Day / night'};p.b=old[p.b]||p.b;p.o=(p.o||[]).map(n=>old[n]||n);return p})();
