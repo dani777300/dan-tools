@@ -180,21 +180,22 @@ function nightPoly(ms){
 }
 const night=L.polygon(nightPoly(Date.now()),{stroke:false,fillColor:'#000',fillOpacity:.4,interactive:false});
 // Global layers, no ground radar needed: ECCC GDPS model (rain/snow) and NOAA geostationary infrared mosaic (clouds)
-const precip=L.tileLayer.wms('https://geo.weather.gc.ca/geomet',{layers:'GDPS_15km_PrecipType-Significant1h',styles:'SIGPRECIPITATIONTYPE',format:'image/png',transparent:true,version:'1.3.0',opacity:.65,maxZoom:16,zIndex:5,attribution:'Rain/snow: GDPS model, Environment and Climate Change Canada'});
-// Each cloud tile is requested 2 px larger per side and cropped, to hide seams; grey level becomes transparency
-const Clouds=L.GridLayer.extend({createTile(c,done){
-  const cv=document.createElement('canvas');cv.width=cv.height=256;const im=new Image();im.crossOrigin='anonymous';
-  const W=20037508.342789,S=2*W/2**c.z,b=S/128,x=-W+c.x*S,y=W-c.y*S;
-  im.onload=()=>{try{const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(im,-2,-2);const q=g.getImageData(0,0,256,256),d=q.data;
-    for(let i=0;i<d.length;i+=4){const k=d[i+3]?Math.min(1,Math.max(0,(d[i]-160)/85)):0;d[i]=d[i+1]=d[i+2]=255;d[i+3]=Math.round(k*k*215)}
-    g.putImageData(q,0,0)}catch(e){}done(null,cv)};
-  im.onerror=()=>done(new Error('tile'),cv);
-  im.src='https://nowcoast.noaa.gov/geoserver/observations/satellite/ows?service=WMS&version=1.3.0&request=GetMap&layers=global_longwave_imagery_mosaic&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=260&height=260&bbox='+[x-b,y-S-b,x+S+b,y+b].join(',')+'&_t='+wxSlot();
-  return cv}});
-const clouds=new Clouds({maxZoom:16,maxNativeZoom:7,zIndex:4,attribution:'Clouds: NOAA nowCOAST / GMGSI'});
-const wxLeg=L.control({position:'bottomleft'});
+const precip=L.tileLayer.wms('https://geo.weather.gc.ca/geomet',{layers:'GDPS_15km_PrecipType-Significant1h',styles:'SIGPRECIPITATIONTYPE',format:'image/png',transparent:true,version:'1.3.0',opacity:.65,maxZoom:16,zIndex:5,attribution:'Rain/snow: ECCC Canada'});
+// Clouds: one global image (same contrast everywhere, no seams), cropped into tiles; grey level becomes transparency
+const CW=20037508.342789,CY=12e6,CPX=4096,CH=Math.round(CPX*CY/CW);let cloudImg=null,cloudSlot=-1;
+const cloudLoad=()=>{const n=wxSlot();if(cloudImg&&cloudSlot===n)return cloudImg;cloudSlot=n;
+  return cloudImg=new Promise((ok,ko)=>{const im=new Image();im.crossOrigin='anonymous';
+    im.onload=()=>{try{const cv=document.createElement('canvas');cv.width=CPX;cv.height=CH;const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
+      const q=g.getImageData(0,0,CPX,CH),d=q.data;for(let i=0;i<d.length;i+=4){const k=Math.min(1,Math.max(0,(d[i]-160)/85));d[i]=d[i+1]=d[i+2]=255;d[i+3]=Math.round(k*k*215)}
+      g.putImageData(q,0,0);ok(cv)}catch(e){cloudImg=null;ko(e)}};
+    im.onerror=()=>{cloudImg=null;ko(new Error('clouds'))};
+    im.src='https://nowcoast.noaa.gov/geoserver/observations/satellite/ows?service=WMS&version=1.3.0&request=GetMap&layers=global_longwave_imagery_mosaic&styles=&format=image/jpeg&bgcolor=0x000000&crs=EPSG:3857&width='+CPX+'&height='+CH+'&bbox='+[-CW,-CY,CW,CY].join(',')+'&_t='+n})};
+const Clouds=L.GridLayer.extend({createTile(c,done){const cv=document.createElement('canvas');cv.width=cv.height=256;
+  cloudLoad().then(src=>{const n=CPX/2**c.z;cv.getContext('2d').drawImage(src,c.x*n,c.y*n-(CPX-CH)/2,n,n,0,0,256,256);done(null,cv)},e=>done(e,cv));return cv}});
+const clouds=new Clouds({maxZoom:16,zIndex:4,attribution:'Clouds: NOAA GMGSI'});
+const wxLeg=L.control({position:'topleft'});
 wxLeg.onAdd=()=>{const d=L.DomUtil.create('div');d.style.cssText='background:#111a24d9;color:#e6edf3;font:600 11px/1.5 Inter,sans-serif;padding:4px 8px;border-radius:6px';
-  d.innerHTML=[['#00c8dc','Snow'],['#0cba0c','Rain'],['#eeb000','Rain/snow'],['#ff3b3b','Freezing rain'],['#ff00ff','Ice pellets']].map(a=>'<span style="white-space:nowrap;margin-right:8px"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;background:'+a[0]+'"></i>'+a[1]+'</span>').join('')+'<br><span style="color:#8a9bb0">Forecast model, not radar. Darker = heavier</span>';return d};
+  d.innerHTML=[['#00c8dc','Snow'],['#0cba0c','Rain'],['#eeb000','Rain/snow'],['#ff3b3b','Freezing rain'],['#ff00ff','Ice pellets']].map(a=>'<div style="white-space:nowrap"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;background:'+a[0]+'"></i>'+a[1]+'</div>').join('')+'<div style="color:#8a9bb0">Forecast, not radar</div>';return d};
 const WXT=36e5/2,wxSlot=()=>Math.floor(Date.now()/WXT);let precipT=wxSlot(),cloudsT=precipT;
 function wxRefresh(){const n=wxSlot();
   if(map.hasLayer(precip)&&n!==precipT){precipT=n;precip.setParams({_t:n})}
